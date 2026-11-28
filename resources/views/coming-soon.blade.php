@@ -56,6 +56,7 @@
     @include('partials.analytics')
 </head>
 <body class="min-h-screen overflow-x-hidden font-sans text-white antialiased">
+    @include('partials.analytics-body')
     <div class="relative flex min-h-screen flex-col overflow-hidden">
         <div class="cs-hero" aria-hidden="true"></div>
         <div class="cs-shade" aria-hidden="true"></div>

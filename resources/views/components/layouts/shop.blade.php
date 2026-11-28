@@ -20,6 +20,7 @@
     @include('partials.analytics')
 </head>
 <body class="flex min-h-screen flex-col">
+    @include('partials.analytics-body')
     <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2">{{ __('Skip to content') }}</a>
 
     {{-- top bar (Website texts › top bar) --}}
