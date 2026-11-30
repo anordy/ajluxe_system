@@ -10,7 +10,27 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ isset($title) ? $title.' | ' : '' }}{{ setting('business_name') }} — {{ __('Spare parts & garage') }}</title>
-    <meta name="description" content="{{ webtext('business_tagline') }}">
+    @php
+        $metaDescription = $ogDescription ?? webtext('business_tagline');
+        $metaImage = $ogImage ?? asset('images/soon/hero.jpg');
+    @endphp
+    <meta name="description" content="{{ $metaDescription }}">
+    {{-- link previews on WhatsApp, Facebook, Instagram, X: product pages send their own photo, name and price --}}
+    <meta property="og:site_name" content="{{ setting('business_name') }}">
+    <meta property="og:type" content="{{ isset($ogImage) ? 'product' : 'website' }}">
+    <meta property="og:title" content="{{ $ogTitle ?? (isset($title) ? $title.' | '.setting('business_name') : setting('business_name')) }}">
+    <meta property="og:description" content="{{ $metaDescription }}">
+    <meta property="og:url" content="{{ url()->current() }}">
+    <meta property="og:image" content="{{ $metaImage }}">
+    @if (str_starts_with($metaImage, 'https://')) <meta property="og:image:secure_url" content="{{ $metaImage }}"> @endif
+    @isset($ogImage)
+        <meta property="og:image:type" content="image/jpeg">
+        <meta property="og:image:width" content="1200">
+        <meta property="og:image:height" content="630">
+        <meta property="og:image:alt" content="{{ $ogTitle ?? '' }}">
+    @endisset
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content="{{ $metaImage }}">
     <link rel="icon" href="{{ asset('favicon.ico').'?v=2' }}" sizes="any">
     <link rel="icon" type="image/png" href="{{ asset('favicon-32.png').'?v=2' }}" sizes="32x32">
     <link rel="icon" type="image/png" href="{{ asset('icon-192.png').'?v=2' }}" sizes="192x192">

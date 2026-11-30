@@ -45,6 +45,14 @@ class Product extends Component
                 ->where(fn ($q) => $q->when($p->category, fn ($q) => $q->where('category', $p->category))
                     ->when($p->vehicle_make, fn ($q) => $q->orWhere('vehicle_make', $p->vehicle_make)))
                 ->inRandomOrder()->limit(4)->get(),
-        ])->title($p->name);
+        ])->title($p->name)->layoutData([
+            'ogTitle'       => $p->name.' — '.money($p->salePrice()),
+            'ogDescription' => trim(collect([
+                $p->brand, $p->fitsText(3) ? __('Fits').' '.$p->fitsText(3) : null,
+                $p->shopStock() > 0 ? __('In stock') : null, setting('business_name'),
+            ])->filter()->implode(' · ')),
+            'ogImage'       => ($p->image_path && ! str_ends_with(strtolower($p->image_path), '.svg'))
+                ? \App\Support\ImageData::shareUrl($p->image_path) : null,
+        ]);
     }
 }

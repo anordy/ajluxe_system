@@ -89,4 +89,36 @@ class ImageData
 
         return $disk->url($path);
     }
+
+    /**
+     * The picture shown when a link is shared on WhatsApp / Facebook: a 1200×630 JPG (the size they show large)
+     * with the photo centred on white, made the first time it is asked for. Returns an absolute URL.
+     */
+    public static function shareUrl(?string $path): ?string
+    {
+        if (! $path) {
+            return null;
+        }
+        $disk = Storage::disk('public');
+        $share = 'share/'.preg_replace('/\.\w+$/', '.jpg', $path);
+        if (! $disk->exists($share) && function_exists('imagecreatefromstring') && $disk->exists($path)) {
+            $src = @imagecreatefromstring($disk->get($path));
+            if ($src) {
+                [$W, $H, $pad] = [1200, 630, 40];
+                [$w, $h] = [imagesx($src), imagesy($src)];
+                $s = min(($W - 2 * $pad) / $w, ($H - 2 * $pad) / $h);
+                [$nw, $nh] = [max(1, (int) round($w * $s)), max(1, (int) round($h * $s))];
+                $dst = imagecreatetruecolor($W, $H);
+                imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+                imagecopyresampled($dst, $src, (int) (($W - $nw) / 2), (int) (($H - $nh) / 2), 0, 0, $nw, $nh, $w, $h);
+                ob_start();
+                imagejpeg($dst, null, 85);
+                $disk->put($share, ob_get_clean());
+                imagedestroy($src);
+                imagedestroy($dst);
+            }
+        }
+
+        return url($disk->exists($share) ? $disk->url($share) : $disk->url($path));
+    }
 }

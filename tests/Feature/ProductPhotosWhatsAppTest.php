@@ -66,4 +66,29 @@ class ProductPhotosWhatsAppTest extends TestCase
         $p->forceFill(['stock_qty' => 0])->save();
         $this->get(route('shop.product', [$p, $p->slug()]))->assertSee('Ask on WhatsApp');
     }
+
+    public function test_shared_link_preview_shows_the_product_photo(): void
+    {
+        Storage::fake('public');
+        $this->seed();
+        config(['ajluxe.launch_at' => null]);
+        $p = $this->part();
+        // a real 300×600 photo so the 1200×630 share picture can be made
+        $img = imagecreatetruecolor(300, 600);
+        imagefill($img, 0, 0, imagecolorallocate($img, 200, 20, 30));
+        ob_start(); imagejpeg($img); Storage::disk('public')->put('parts/oil.jpg', ob_get_clean());
+        $p->forceFill(['image_path' => 'parts/oil.jpg'])->save();
+
+        $this->get(route('shop.product', [$p, $p->slug()]))->assertOk()
+            ->assertSee('<meta property="og:image" content="'.url('/storage/share/parts/oil.jpg').'">', false)
+            ->assertSee('<meta property="og:type" content="product">', false)
+            ->assertSee('og:title" content="Engine Oil 5W-30 5L — TZS 150,000"', false)
+            ->assertSee('twitter:card" content="summary_large_image"', false);
+        Storage::disk('public')->assertExists('share/parts/oil.jpg');
+        [$w, $h] = getimagesizefromstring(Storage::disk('public')->get('share/parts/oil.jpg'));
+        $this->assertSame([1200, 630], [$w, $h]);
+
+        // other pages keep the shop picture
+        $this->get('/')->assertSee('og:image" content="'.asset('images/soon/hero.jpg').'"', false)->assertSee('og:type" content="website"', false);
+    }
 }
