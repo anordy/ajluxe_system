@@ -136,8 +136,8 @@
             </div>
             <div class="rounded-xl border border-ink-100 bg-ink-50/60 p-4 sm:col-span-3">
                 <p class="text-sm font-semibold text-ink-900">Fits these cars</p>
-                <p class="text-xs text-ink-500">Customers who choose one of these cars on the website will find this part. The website shows make and model; engines are for staff.</p>
-                <div class="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_1.3fr_auto]">
+                <p class="text-xs text-ink-500">Customers who choose this make, model and year on the website will find this part. Leave the years empty if it fits every year. Engine is optional (for staff).</p>
+                <div class="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_1.2fr_5.5rem_5.5rem_auto]">
                     <select wire:model.live="fitMake" class="input" aria-label="Make">
                         <option value="">Make</option>
                         @foreach ($fitMakes as $m) <option value="{{ $m }}">{{ $m }}</option> @endforeach
@@ -150,6 +150,8 @@
                         <option value="">All engines</option>
                         @foreach ($fitEngines as $e) <option value="{{ $e->id }}">{{ $e->label() }}</option> @endforeach
                     </select>
+                    <input type="number" wire:model="fitYearFrom" class="input" placeholder="From" min="1950" max="{{ now()->year + 1 }}" aria-label="Fits from year" @disabled(! $fitModel)>
+                    <input type="number" wire:model="fitYearTo" class="input" placeholder="To" min="1950" max="{{ now()->year + 1 }}" aria-label="Fits up to year" @disabled(! $fitModel)>
                     <button type="button" wire:click="addFit" class="btn-light" @disabled(! $fitModel)><x-icon name="plus" class="h-4 w-4" /> Add</button>
                 </div>
                 @error('fitModel') <p class="error">{{ $message }}</p> @enderror

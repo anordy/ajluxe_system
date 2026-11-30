@@ -206,22 +206,22 @@ class Part extends Model
         return $this->hasMany(PartVehicle::class)->orderBy('id');
     }
 
-    /** Parts that fit a make (and model): the mapped cars, or the "Fits" text written on the part. */
     /**
-     * Parts for a car. With an engine: parts linked to that engine or to all engines of the model,
-     * plus parts that only name the make/model as text (they say nothing about engines).
+     * Parts for a car: make, model and year. A part linked to the car fits when its year range covers the year
+     * (no years = all years). Parts that only name the make/model as text say nothing about years and always show.
      */
-    public function scopeFits(Builder $q, ?string $make, ?string $model = null, ?int $engine = null): Builder
+    public function scopeFits(Builder $q, ?string $make, ?string $model = null, ?int $year = null): Builder
     {
         if (! $make) {
             return $q;
         }
 
-        return $q->where(function ($q) use ($make, $model, $engine) {
+        return $q->where(function ($q) use ($make, $model, $year) {
             $q->where(fn ($q) => $q->where('vehicle_make', $make)->when($model, fn ($q) => $q->where('vehicle_model', 'like', '%'.$model.'%')))
               ->orWhereHas('fitments', fn ($f) => $f
                   ->whereHas('carModel', fn ($c) => $c->where('make', $make)->when($model, fn ($c) => $c->where('model', 'like', '%'.$model.'%')))
-                  ->when($engine, fn ($f) => $f->where(fn ($e) => $e->whereNull('car_engine_id')->orWhere('car_engine_id', $engine))));
+                  ->when($year, fn ($f) => $f->where(fn ($y) => $y->whereNull('year_from')->orWhere('year_from', '<=', $year))
+                                             ->where(fn ($y) => $y->whereNull('year_to')->orWhere('year_to', '>=', $year))));
         });
     }
 

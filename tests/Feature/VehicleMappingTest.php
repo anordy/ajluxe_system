@@ -72,12 +72,12 @@ class VehicleMappingTest extends TestCase
             ->set('fitMake', 'Toyota')->set('fitModel', (string) $hilux->id)->set('fitEngine', (string) $kd->id)->call('addFit')
             ->set('fitModel', (string) $fortuner->id)->call('addFit')                   // all engines
             ->set('fitModel', (string) $fortuner->id)->set('fitEngine', (string) $fortuner->engines()->first()->id)->call('addFit')->assertHasErrors('fitModel')
-            ->assertSee('Toyota Hilux – 3.0 Diesel (1KD-FTV)')->assertSee('Toyota Fortuner – all engines')
+            ->assertSee('3.0 Diesel (1KD-FTV)')->assertSee('Toyota Fortuner all years')
             ->call('save')->assertHasNoErrors();
         $this->assertSame(2, $part->fitments()->count());
 
         // the view icon shows the details, with engines for staff
-        Livewire::test(PartsIndex::class)->call('view', $part->id)->assertSet('showView', true)->assertSee('Toyota Hilux – 3.0 Diesel (1KD-FTV)');
+        Livewire::test(PartsIndex::class)->call('view', $part->id)->assertSet('showView', true)->assertSee('– 3.0 Diesel (1KD-FTV)');
 
         // website: found by make and model, and shows make and model only (no engines)
         Livewire::test(Catalog::class)->set('make', 'Toyota')->set('model', 'Fortuner')->assertSee('Diesel Fuel Filter')
@@ -94,38 +94,68 @@ class VehicleMappingTest extends TestCase
         Livewire::test(\App\Livewire\Shop\Home::class)->assertViewHas('makes', fn ($makes) => ! in_array('Toyota', $makes, true));
     }
 
-    public function test_engine_dropdown_after_model_filters_parts(): void
+    public function test_year_dropdown_after_model_filters_parts(): void
     {
         $hilux = CarModel::where('make', 'Toyota')->where('model', 'Hilux')->first();
-        $kd = $hilux->engines()->where('code', '1KD-FTV')->first();
-        $other = $hilux->engines()->where('id', '!=', $kd->id)->first();
         $mk = fn ($name) => Part::create(['sku' => 'E-'.$name, 'name' => $name, 'category' => 'Filters', 'unit' => 'Pcs', 'purchase_price' => 1,
             'selling_price' => 2, 'stock_qty' => 5, 'is_active' => true, 'show_online' => true]);
-        $diesel = $mk('Diesel Only Filter');
+        $old = $mk('Old Hilux Filter');
         $all = $mk('Every Hilux Wiper');
-        $petrol = $mk('Petrol Only Plug');
-        \App\Models\PartVehicle::create(['part_id' => $diesel->id, 'car_model_id' => $hilux->id, 'car_engine_id' => $kd->id]);
+        $new = $mk('New Hilux Plug');
+        \App\Models\PartVehicle::create(['part_id' => $old->id, 'car_model_id' => $hilux->id, 'year_from' => 2005, 'year_to' => 2015]);
         \App\Models\PartVehicle::create(['part_id' => $all->id, 'car_model_id' => $hilux->id]);
-        \App\Models\PartVehicle::create(['part_id' => $petrol->id, 'car_model_id' => $hilux->id, 'car_engine_id' => $other->id]);
+        \App\Models\PartVehicle::create(['part_id' => $new->id, 'car_model_id' => $hilux->id, 'year_from' => 2016]);
 
-        // a part for all engines makes every Hilux engine selectable
-        $engines = \App\Support\ShopVehicles::engines('Toyota', 'Hilux');
-        $this->assertSame($hilux->engines()->count(), count($engines));
-        $this->assertStringContainsString('1KD-FTV', $engines[$kd->id]);
+        // a part for all years makes every year selectable, newest first
+        $years = \App\Support\ShopVehicles::years('Toyota', 'Hilux');
+        $this->assertSame(now()->year, $years[0]);
+        $this->assertContains(2010, $years);
+        $this->assertContains(\App\Support\ShopVehicles::FIRST_YEAR, $years);
 
-        // home: make → model → engine, then on to the shop with the engine
+        // home: make → model → year, then on to the shop with the year
         Livewire::test(\App\Livewire\Shop\Home::class)->set('make', 'Toyota')->set('model', 'Hilux')
-            ->assertSee('1KD-FTV')->set('engine', (string) $kd->id)->call('findParts')
-            ->assertRedirect(route('shop.catalog', ['make' => 'Toyota', 'model' => 'Hilux', 'engine' => $kd->id]));
+            ->assertSee('Any year')->set('year', '2010')->call('findParts')
+            ->assertRedirect(route('shop.catalog', ['make' => 'Toyota', 'model' => 'Hilux', 'year' => 2010]));
 
-        // shop: the engine narrows the list; "all engines" parts stay
-        Livewire::test(Catalog::class)->set('make', 'Toyota')->set('model', 'Hilux')->set('engine', (string) $kd->id)
-            ->assertSee('Diesel Only Filter')->assertSee('Every Hilux Wiper')->assertDontSee('Petrol Only Plug')->assertSee('Engine ')
-            ->set('model', 'Fortuner')->assertSet('engine', '');
+        // shop: the year narrows the list; "all years" parts stay
+        Livewire::test(Catalog::class)->set('make', 'Toyota')->set('model', 'Hilux')->set('year', '2010')
+            ->assertSee('Old Hilux Filter')->assertSee('Every Hilux Wiper')->assertDontSee('New Hilux Plug')->assertSee('Year 2010')
+            ->set('year', '2019')->assertDontSee('Old Hilux Filter')->assertSee('New Hilux Plug')
+            ->set('model', 'Fortuner')->assertSet('year', '');
 
-        // without the all-engines part only the linked engines are offered
+        // without the all-years part only the linked years are offered
         $all->fitments()->delete();
-        $this->assertEqualsCanonicalizing([$kd->id, $other->id], array_keys(\App\Support\ShopVehicles::engines('Toyota', 'Hilux')));
+        $years = \App\Support\ShopVehicles::years('Toyota', 'Hilux');
+        $this->assertContains(2005, $years);
+        $this->assertContains(2019, $years);
+        $this->assertNotContains(2004, $years);
+    }
+
+    public function test_existing_links_take_the_engine_or_car_years(): void
+    {
+        $hilux = CarModel::where('make', 'Toyota')->where('model', 'Hilux')->first();
+        $engine = $hilux->engines()->first();
+        $engine->update(['year_from' => 2004, 'year_to' => 2015]);
+        $hilux->update(['year_from' => 1998, 'year_to' => null]);
+        $fortuner = CarModel::where('make', 'Toyota')->where('model', 'Fortuner')->first();
+        $fortuner->update(['year_from' => null, 'year_to' => null]);
+        $p = Part::create(['sku' => 'M-1', 'name' => 'Mig', 'category' => 'Filters', 'unit' => 'Pcs', 'purchase_price' => 1, 'selling_price' => 2, 'is_active' => true]);
+
+        // put the table back as it was before years, add links the old way, then run the migration
+        $migration = require database_path('migrations/2026_12_01_000200_add_years_to_part_vehicles.php');
+        $migration->down();
+        \Illuminate\Support\Facades\DB::table('part_vehicles')->insert([
+            ['part_id' => $p->id, 'car_model_id' => $hilux->id, 'car_engine_id' => $engine->id, 'created_at' => now(), 'updated_at' => now()],
+            ['part_id' => $p->id, 'car_model_id' => $hilux->id, 'car_engine_id' => null, 'created_at' => now(), 'updated_at' => now()],
+            ['part_id' => $p->id, 'car_model_id' => $fortuner->id, 'car_engine_id' => null, 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        $migration->up();
+
+        $rows = \App\Models\PartVehicle::where('part_id', $p->id)->get();
+        $this->assertSame([2004, 2015], [$rows->firstWhere('car_engine_id', $engine->id)->year_from, $rows->firstWhere('car_engine_id', $engine->id)->year_to]);
+        $this->assertSame([1998, null], [$rows->where('car_model_id', $hilux->id)->firstWhere('car_engine_id', null)->year_from, $rows->where('car_model_id', $hilux->id)->firstWhere('car_engine_id', null)->year_to]);
+        $this->assertNull($rows->firstWhere('car_model_id', $fortuner->id)->year_from);       // no years anywhere: all years
+        $this->assertTrue(Part::fits('Toyota', 'Hilux', 2010)->whereKey($p->id)->exists());
     }
 
     public function test_category_quick_search_dashboard_order_and_out_of_stock(): void

@@ -118,11 +118,13 @@
                         </button>
                         <button type="button" wire:click="buy" class="s-btn-red flex-1 rounded-md" wire:loading.attr="disabled" wire:target="buy">{{ __('Buy now') }}</button>
                         <x-shop.wish-button :part="$p" size="lg" />
+                        <x-shop.share-button :part="$p" />
                     </form>
                 @else
                     <div class="mt-5 flex gap-2">
                         <button type="button" class="s-btn-line flex-1 rounded-md" @click="Livewire.dispatch('open-car-request', { parts: @js($p->name) })">{{ __('Ask us to get it') }}</button>
                         <x-shop.wish-button :part="$p" size="lg" />
+                        <x-shop.share-button :part="$p" />
                     </div>
                 @endif
                 @if ($waNumber)

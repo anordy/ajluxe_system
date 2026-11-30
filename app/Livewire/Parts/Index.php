@@ -54,6 +54,8 @@ class Index extends Component
     public string $fitMake = '';
     public string $fitModel = '';
     public string $fitEngine = '';
+    public string $fitYearFrom = '';
+    public string $fitYearTo = '';
 
     public bool $showView = false;
     public ?int $viewId = null;
@@ -78,7 +80,7 @@ class Index extends Component
         $this->authorizeManage();
         $this->editingId = null;
         $this->form = self::blank();
-        $this->reset(['photoData', 'opening_qty', 'fits', 'fitMake', 'fitModel', 'fitEngine', 'gallery', 'extraData']);
+        $this->reset(['photoData', 'opening_qty', 'fits', 'fitMake', 'fitModel', 'fitEngine', 'fitYearFrom', 'fitYearTo', 'gallery', 'extraData']);
         $this->resetValidation();
         $this->showForm = true;
         $this->dispatch('part-form-opened');
@@ -100,9 +102,9 @@ class Index extends Component
         foreach (['purchase_price', 'selling_price', 'min_selling_price', 'discount_percent', 'tax_rate', 'reorder_level'] as $n) {
             $this->form[$n] = (float) $p->{$n} ? (string) ($p->{$n} + 0) : '';   // 45000.00 → 45000
         }
-        $this->reset(['photoData', 'opening_qty', 'fitMake', 'fitModel', 'fitEngine', 'extraData']);
+        $this->reset(['photoData', 'opening_qty', 'fitMake', 'fitModel', 'fitEngine', 'fitYearFrom', 'fitYearTo', 'extraData']);
         $this->gallery = $p->galleryPaths();
-        $this->fits = $p->fitments()->get()->map(fn ($f) => ['m' => $f->car_model_id, 'e' => $f->car_engine_id])->all();
+        $this->fits = $p->fitments()->get()->map(fn ($f) => ['m' => $f->car_model_id, 'e' => $f->car_engine_id, 'yf' => $f->year_from, 'yt' => $f->year_to])->all();
         $this->resetValidation();
         $this->showForm = true;
         $this->dispatch('part-form-opened');
@@ -137,19 +139,32 @@ class Index extends Component
             return;
         }
         $engine = $this->fitEngine !== '' ? CarEngine::where('car_model_id', $model->id)->find((int) $this->fitEngine) : null;
-        $new = ['m' => $model->id, 'e' => $engine?->id];
-        // "all engines" replaces single engines of the same model, and a single engine is not added when all engines are already in
-        if ($engine === null) {
+        $max = (int) now()->year + 1;
+        $yf = $this->fitYearFrom !== '' ? (int) $this->fitYearFrom : ($engine?->year_from ?: null);
+        $yt = $this->fitYearTo !== '' ? (int) $this->fitYearTo : ($engine?->year_to ?: null);
+        foreach ([$yf, $yt] as $y) {
+            if ($y !== null && ($y < 1950 || $y > $max)) {
+                $this->addError('fitModel', "Write the year as 4 digits between 1950 and {$max}.");
+
+                return;
+            }
+        }
+        if ($yf && $yt && $yf > $yt) {
+            [$yf, $yt] = [$yt, $yf];
+        }
+        $new = ['m' => $model->id, 'e' => $engine?->id, 'yf' => $yf, 'yt' => $yt];
+        // "all engines, all years" replaces the other lines of the same model
+        if ($engine === null && $yf === null && $yt === null) {
             $this->fits = array_values(array_filter($this->fits, fn ($f) => $f['m'] !== $model->id));
-        } elseif (collect($this->fits)->contains(fn ($f) => $f['m'] === $model->id && $f['e'] === null)) {
-            $this->addError('fitModel', 'All engines of this model are already in the list.');
+        } elseif (collect($this->fits)->contains(fn ($f) => $f['m'] === $model->id && $f['e'] === null && empty($f['yf']) && empty($f['yt']))) {
+            $this->addError('fitModel', 'This model is already in the list for all years and engines.');
 
             return;
         }
-        if (! in_array($new, $this->fits, true)) {
+        if (! collect($this->fits)->contains(fn ($f) => $f['m'] === $new['m'] && $f['e'] === $new['e'] && ($f['yf'] ?? null) === $yf && ($f['yt'] ?? null) === $yt)) {
             $this->fits[] = $new;
         }
-        $this->fitEngine = '';
+        $this->fitEngine = $this->fitYearFrom = $this->fitYearTo = '';
         $this->resetErrorBag('fitModel');
     }
 
@@ -276,9 +291,10 @@ class Index extends Component
 
             // cars it fits
             $part->fitments()->delete();
-            foreach (collect($this->fits)->unique(fn ($f) => $f['m'].'-'.($f['e'] ?? 0)) as $f) {
+            foreach (collect($this->fits)->unique(fn ($f) => $f['m'].'-'.($f['e'] ?? 0).'-'.($f['yf'] ?? 0).'-'.($f['yt'] ?? 0)) as $f) {
                 if (CarModel::whereKey($f['m'])->exists()) {
-                    $part->fitments()->create(['car_model_id' => $f['m'], 'car_engine_id' => $f['e'] ?: null]);
+                    $part->fitments()->create(['car_model_id' => $f['m'], 'car_engine_id' => $f['e'] ?: null,
+                        'year_from' => ($f['yf'] ?? null) ?: null, 'year_to' => ($f['yt'] ?? null) ?: null]);
                 }
             }
 
@@ -372,7 +388,8 @@ class Index extends Component
             'fitModels'  => $fitModels,
             'fitEngines' => $fitEngines,
             'fitList'    => collect($this->fits)->map(fn ($f) => ($c = $fitCars->get($f['m']))
-                ? $c->name().' – '.($f['e'] ? ($c->engines->firstWhere('id', $f['e'])?->label() ?? 'engine') : 'all engines') : null)->all(),
+                ? $c->name().' '.\App\Models\PartVehicle::yearsText($f['yf'] ?? null, $f['yt'] ?? null)
+                  .($f['e'] ? ' – '.($c->engines->firstWhere('id', $f['e'])?->shortLabel() ?? 'engine') : '') : null)->all(),
             'viewPart'   => $this->viewId ? Part::with('fitments.carModel', 'fitments.engine', 'variants', 'main')->find($this->viewId) : null,
             'parts'      => $parts,
             'categories' => list_options('part_category'),

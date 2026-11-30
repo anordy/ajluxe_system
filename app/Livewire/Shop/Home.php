@@ -18,21 +18,21 @@ class Home extends Component
     /** "Find parts for your car" */
     public string $make = '';
     public string $model = '';
-    public string $engine = '';
+    public string $year = '';
 
     public function updatedMake(): void
     {
-        $this->model = $this->engine = '';
+        $this->model = $this->year = '';
     }
 
     public function updatedModel(): void
     {
-        $this->engine = '';
+        $this->year = '';
     }
 
     public function findParts()
     {
-        return $this->redirect(route('shop.catalog', array_filter(['make' => $this->make, 'model' => $this->model, 'engine' => $this->engine])), navigate: true);
+        return $this->redirect(route('shop.catalog', array_filter(['make' => $this->make, 'model' => $this->model, 'year' => $this->year])), navigate: true);
     }
 
     public function render()
@@ -70,7 +70,7 @@ class Home extends Component
             'inStockCount'=> $inStock()->count(),
             'makes'       => array_keys($vehicles),
             'models'      => $this->make !== '' ? ($vehicles[$this->make] ?? []) : [],
-            'engines'     => ShopVehicles::engines($this->make, $this->model),
+            'years'       => ShopVehicles::years($this->make, $this->model),
             'brands'      => Part::online()->available()->whereNotNull('brand')->where('brand', '!=', '')
                 ->selectRaw('brand, count(*) as n')->groupBy('brand')->orderByDesc('n')->orderBy('brand')->limit(16)->pluck('n', 'brand'),
         ])->title(__('Spare parts, tyres, oil & garage'));

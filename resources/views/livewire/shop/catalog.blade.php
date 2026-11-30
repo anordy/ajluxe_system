@@ -10,7 +10,7 @@
     <div class="mt-3 flex flex-wrap items-end justify-between gap-4">
         <div>
             <h1 class="font-display text-5xl font-extrabold tracking-tight">{{ $title }}</h1>
-            <p class="mt-1 text-[#4B5563]">{{ trans_choice(':count part|:count parts', $parts->total(), ['count' => number_format($parts->total())]) }}{{ $q !== '' ? ' '.__('for “:q”', ['q' => $q]) : '' }}{{ $make ? ' '.__('that fit :car', ['car' => trim($make.' '.$model)]) : '' }}{{ $make && $engine && isset($engines[$engine]) ? ', '.$engines[$engine] : '' }}</p>
+            <p class="mt-1 text-[#4B5563]">{{ trans_choice(':count part|:count parts', $parts->total(), ['count' => number_format($parts->total())]) }}{{ $q !== '' ? ' '.__('for “:q”', ['q' => $q]) : '' }}{{ $make ? ' '.__('that fit :car', ['car' => trim($make.' '.$model)]) : '' }}{{ $make && $year ? ' '.$year : '' }}</p>
         </div>
         <label class="flex items-center gap-2 text-sm">
             <span class="text-[#4B5563]">{{ __('Sort by') }}</span>
@@ -38,7 +38,7 @@
                 if ($type) $chips[] = [__($type), 'type', ''];
                 foreach ($brands as $b) $chips[] = [$b, 'brand', $b];
                 if ($make) $chips[] = [__('Fits :cars', ['cars' => trim($make.' '.$model)]), 'make', ''];
-                if ($engine && isset($engines[$engine])) $chips[] = [__('Engine :engine', ['engine' => $engines[$engine]]), 'engine', ''];
+                if ($year) $chips[] = [__('Year :year', ['year' => $year]), 'year', ''];
                 if ($spec) $chips[] = [$spec, 'spec', ''];
                 if ($tw || $th || $tr) $chips[] = [__('Size').' '.($tw ?: '…').'/'.($th ?: '…').' R'.($tr ?: '…'), 'size', ''];
                 foreach ($f as $fk => $fvals) foreach ((array) $fvals as $fv) $chips[] = [__($fv), 'facet', $fk.'|'.$fv];
@@ -229,11 +229,12 @@
                                 @if ($model && ! in_array($model, $carModels, true)) <option value="{{ $model }}">{{ $model }}</option> @endif
                             </select>
                         @endif
-                        @if ($make && $model && $engines)
-                            <label for="engine" class="s-label mt-3">{{ __('Engine') }}</label>
-                            <select id="engine" wire:model.live="engine" class="s-input">
-                                <option value="">{{ __('Any engine') }}</option>
-                                @foreach ($engines as $id => $label) <option value="{{ $id }}">{{ $label }}</option> @endforeach
+                        @if ($make && $model && $years)
+                            <label for="caryear" class="s-label mt-3">{{ __('Year') }}</label>
+                            <select id="caryear" wire:model.live="year" class="s-input">
+                                <option value="">{{ __('Any year') }}</option>
+                                @foreach ($years as $y) <option value="{{ $y }}">{{ $y }}</option> @endforeach
+                                @if ($year && ! in_array((int) $year, $years, true)) <option value="{{ $year }}">{{ $year }}</option> @endif
                             </select>
                         @endif
                         <button type="button" class="mt-2 text-sm font-semibold text-brand-600 hover:underline" @click="Livewire.dispatch('open-car-request', { make: @js($make), model: @js($model) })">{{ __('Can\'t find your car?') }}</button>

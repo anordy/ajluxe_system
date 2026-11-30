@@ -32,12 +32,12 @@
                             @foreach ($models as $m) <option value="{{ $m }}">{{ $m }}</option> @endforeach
                         </select>
                     </label>
-                    <label class="flex items-center gap-3 rounded-md border border-[#16181B]/15 px-3 focus-within:border-[#16181B] {{ $engines ? '' : 'opacity-60' }}">
+                    <label class="flex items-center gap-3 rounded-md border border-[#16181B]/15 px-3 focus-within:border-[#16181B] {{ $years ? '' : 'opacity-60' }}">
                         <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#E5E7EB] text-xs font-bold text-[#4B5563]">3</span>
-                        <span class="sr-only">{{ __('Engine') }}</span>
-                        <select wire:model="engine" class="h-12 w-full border-0 bg-transparent px-0 text-[15px] focus:ring-0" @disabled(! $engines)>
-                            <option value="">{{ ! $model ? __('Choose engine') : ($engines ? __('Any engine') : __('Any engine (not listed for this model)')) }}</option>
-                            @foreach ($engines as $id => $label) <option value="{{ $id }}">{{ $label }}</option> @endforeach
+                        <span class="sr-only">{{ __('Year') }}</span>
+                        <select wire:model="year" class="h-12 w-full border-0 bg-transparent px-0 text-[15px] focus:ring-0" @disabled(! $years)>
+                            <option value="">{{ ! $model ? __('Choose year') : __('Any year') }}</option>
+                            @foreach ($years as $y) <option value="{{ $y }}">{{ $y }}</option> @endforeach
                         </select>
                     </label>
                     <button class="s-btn-red w-full py-3.5" @disabled(! $make)>{{ __('Show parts that fit') }}</button>
@@ -53,12 +53,13 @@
 
             {{-- scrolling offers --}}
             <div class="flex flex-col lg:col-span-8"
-                 x-data="{ i: 0, n: {{ count($slides) }}, paused: false, timer: null,
+                 x-data="{ i: 0, n: {{ count($slides) }}, paused: false, timer: null, sx: null,
                     go(k) { this.i = (k + this.n) % this.n },
                     start() { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; this.timer = setInterval(() => { if (! this.paused && ! document.hidden) this.go(this.i + 1) }, 6000) } }"
                  x-init="start()" @mouseenter="paused = true" @mouseleave="paused = false" @focusin="paused = true" @focusout="paused = false"
                  role="region" aria-roledescription="carousel" aria-label="{{ __('Offers') }}">
-                <div class="relative h-[360px] overflow-hidden rounded-md sm:h-[400px] lg:h-auto lg:min-h-[400px] lg:flex-1">
+                <div class="group relative h-[360px] overflow-hidden rounded-md sm:h-[400px] lg:h-auto lg:min-h-[400px] lg:flex-1"
+                     x-on:touchstart.passive="sx = $event.touches[0].clientX" x-on:touchend="if (sx !== null) { const d = $event.changedTouches[0].clientX - sx; if (Math.abs(d) > 40) go(i + (d < 0 ? 1 : -1)); sx = null }">
                     @foreach ($slides as $k => $s)
                         @php $t = $tones[$s['tone']] ?? $tones['ink']; @endphp
                         @if ($s['imageOnly'] ?? false)
@@ -90,16 +91,12 @@
                             </div>
                         </div>
                     @endforeach
+                    @if (count($slides) > 1)
+                        {{-- previous / next on the banner itself (no bar under it); phones can also swipe --}}
+                        <button type="button" @click="go(i - 1)" class="absolute left-3 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/85 text-[#16181B] shadow-md opacity-80 transition hover:bg-white hover:opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100" aria-label="{{ __('Previous offer') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+                        <button type="button" @click="go(i + 1)" class="absolute right-3 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/85 text-[#16181B] shadow-md opacity-80 transition hover:bg-white hover:opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100" aria-label="{{ __('Next offer') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+                    @endif
                 </div>
-                @if (count($slides) > 1)
-                    <div class="mt-3 flex items-center justify-center gap-3">
-                        <button type="button" @click="go(i - 1)" class="flex h-9 w-9 items-center justify-center border border-[#16181B]/20 bg-white hover:border-[#16181B]" aria-label="{{ __('Previous offer') }}"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 6-6 6 6 6"/></svg></button>
-                        @foreach ($slides as $k => $s)
-                            <button type="button" @click="go({{ $k }})" class="h-2.5 rounded-full transition-all" :class="i === {{ $k }} ? 'w-7 bg-[#16181B]' : 'w-2.5 bg-[#16181B]/25 hover:bg-[#16181B]/50'" aria-label="{{ __('Show offer :n', ['n' => $k + 1]) }}"></button>
-                        @endforeach
-                        <button type="button" @click="go(i + 1)" class="flex h-9 w-9 items-center justify-center border border-[#16181B]/20 bg-white hover:border-[#16181B]" aria-label="{{ __('Next offer') }}"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 6 6 6-6 6"/></svg></button>
-                    </div>
-                @endif
             </div>
         </div>
     </section>

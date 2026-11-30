@@ -33,9 +33,9 @@ class Catalog extends Component
     #[Url(except: '')]
     public string $model = '';
 
-    /** car_engines.id from the engine dropdown (after make and model) */
+    /** the car's year from the year dropdown (after make and model) */
     #[Url(except: '')]
-    public string $engine = '';
+    public string $year = '';
 
     /** value of the department's quick-filter spec (viscosity, tyre size) */
     #[Url(except: '')]
@@ -74,7 +74,7 @@ class Catalog extends Component
 
     public function updating($field): void
     {
-        if (in_array(explode('.', $field)[0], ['q', 'category', 'type', 'brands', 'make', 'model', 'engine', 'spec', 'position', 'f', 'tw', 'th', 'tr', 'vt', 'deals', 'instock', 'sort'], true)) {
+        if (in_array(explode('.', $field)[0], ['q', 'category', 'type', 'brands', 'make', 'model', 'year', 'spec', 'position', 'f', 'tw', 'th', 'tr', 'vt', 'deals', 'instock', 'sort'], true)) {
             $this->resetPage();
         }
         if ($field === 'category') {
@@ -82,10 +82,10 @@ class Catalog extends Component
             $this->brands = $this->f = [];
         }
         if ($field === 'make') {
-            $this->model = $this->engine = '';
+            $this->model = $this->year = '';
         }
         if ($field === 'model') {
-            $this->engine = '';
+            $this->year = '';
         }
         if ($field === 'tw') {
             $this->th = $this->tr = '';
@@ -150,8 +150,8 @@ class Catalog extends Component
         $this->resetPage();
         match ($what) {
             'brand'  => $this->brands = array_values(array_diff($this->brands, [$value])),
-            'make'   => [$this->make, $this->model, $this->engine] = ['', '', ''],
-            'engine' => $this->engine = '',
+            'make'   => [$this->make, $this->model, $this->year] = ['', '', ''],
+            'year'   => $this->year = '',
             'deals', 'instock' => $this->{$what} = false,
             'facet'  => $this->toggleFacet(...explode('|', $value, 2)),
             'size'   => [$this->tw, $this->th, $this->tr] = ['', '', ''],
@@ -162,13 +162,13 @@ class Catalog extends Component
     /** Clear the filters but stay in the department. */
     public function resetFilters(): void
     {
-        $this->reset(['q', 'type', 'brands', 'make', 'model', 'engine', 'spec', 'position', 'f', 'tw', 'th', 'tr', 'vt', 'deals', 'instock']);
+        $this->reset(['q', 'type', 'brands', 'make', 'model', 'year', 'spec', 'position', 'f', 'tw', 'th', 'tr', 'vt', 'deals', 'instock']);
         $this->resetPage();
     }
 
     public function clearFilters(): void
     {
-        $this->reset(['q', 'category', 'type', 'brands', 'make', 'model', 'engine', 'spec', 'position', 'f', 'tw', 'th', 'tr', 'vt', 'deals', 'instock', 'sort']);
+        $this->reset(['q', 'category', 'type', 'brands', 'make', 'model', 'year', 'spec', 'position', 'f', 'tw', 'th', 'tr', 'vt', 'deals', 'instock', 'sort']);
         $this->resetPage();
     }
 
@@ -191,7 +191,7 @@ class Catalog extends Component
             ->search($this->q)
             ->when($this->category, fn ($q) => $q->where('category', $this->category))
             ->when($groupTypes, fn ($q) => $q->whereIn('subcategory', $groupTypes))
-            ->fits($this->make ?: null, $this->model ?: null, ctype_digit($this->engine) ? (int) $this->engine : null)
+            ->fits($this->make ?: null, $this->model ?: null, ctype_digit($this->year) ? (int) $this->year : null)
             ->when($this->deals, fn ($q) => $q->where('discount_percent', '>', 0))
             ->when($this->instock, fn ($q) => $q->available());
 
@@ -310,7 +310,7 @@ class Catalog extends Component
                 ->unique()->sort()->values(),
             'positions'   => $positions,
             'carModels'   => $this->make ? (\App\Support\ShopVehicles::all()[$this->make] ?? []) : [],
-            'engines'     => \App\Support\ShopVehicles::engines($this->make, $this->model),
+            'years'       => \App\Support\ShopVehicles::years($this->make, $this->model),
             'chipKey'     => $isTyres ? null : $chipKey,
             'chipValues'  => $chipValues,
             'facets'      => $facets,

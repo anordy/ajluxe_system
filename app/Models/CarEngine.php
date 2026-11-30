@@ -27,6 +27,14 @@ class CarEngine extends Model
         return trim($size.' '.$this->fuel).($this->code ? ' ('.$this->code.')' : '').$years;
     }
 
+    /** "3.0 Diesel (1KD-FTV)" without years (the years of a part link are shown on their own). */
+    public function shortLabel(): string
+    {
+        $size = $this->litres !== null ? number_format((float) $this->litres, 1) : '';
+
+        return trim($size.' '.$this->fuel).($this->code ? ' ('.$this->code.')' : '');
+    }
+
     /** "3.0 Diesel | 1KD-FTV | 2005-2015" lines (car list editor and CSV) → attributes */
     public static function parseLine(string $line): ?array
     {
