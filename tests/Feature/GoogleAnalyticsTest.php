@@ -19,7 +19,7 @@ class GoogleAnalyticsTest extends TestCase
         config(['ajluxe.launch_at' => null]);
 
         // switched on by the migration
-        $this->get('/')->assertOk()->assertSee('"GTM-M35VX85C"', false)->assertSee('ns.html?id=GTM-M35VX85C', false);
+        $this->get('/')->assertOk()->assertSee('gtag/js?id=G-JZ3G83KR46', false)->assertDontSee('gtm.js', false);
 
         Settings::set(['ga_measurement_id' => '']);
         $this->get('/')->assertOk()->assertDontSee('googletagmanager.com', false);

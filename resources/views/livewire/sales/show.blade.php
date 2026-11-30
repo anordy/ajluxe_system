@@ -22,6 +22,9 @@
             @endif
             @if ($counter) <a href="{{ route('print.thermal', $inv) }}" target="_blank" class="btn-dark btn-sm"><x-icon name="printer" class="h-4 w-4" /> Receipt (80mm)</a> @endif
             <a href="{{ route('print.invoice', $inv) }}" target="_blank" class="btn-light btn-sm"><x-icon name="printer" class="h-4 w-4" /> A4 invoice</a>
+            @if ($canEdit && ! $editing)
+                <button type="button" class="btn-light btn-sm" wire:click="startEdit"><x-icon name="pencil" class="h-4 w-4" /> Edit items</button>
+            @endif
             @if ($canReturn && ! $cancelled)
                 <a href="{{ route('returns.index', ['invoice' => $inv->number]) }}" wire:navigate class="btn-light btn-sm"><x-icon name="return" class="h-4 w-4" /> Return items</a>
             @endif
@@ -33,6 +36,92 @@
     @endif
 
     <div class="grid gap-6 xl:grid-cols-3">
+        {{-- edit items --}}
+        @if ($editing)
+        <form wire:submit="saveEdit" class="card overflow-hidden xl:col-span-2 ring-2 ring-brand-500/30">
+            <div class="card-header"><h3 class="card-title">Edit items</h3><span class="text-sm text-ink-500">Change quantities or prices, remove a line or add a part</span></div>
+            <div class="overflow-x-auto">
+                <table class="table">
+                    <thead><tr><th>Item</th><th class="w-28 text-right">Qty</th><th class="w-36 text-right">Price</th><th class="text-right">Amount</th><th class="w-10"></th></tr></thead>
+                    <tbody>
+                    @foreach ($lines as $i => $l)
+                        <tr wire:key="ed{{ $l['key'] }}">
+                            <td>
+                                <div class="font-medium text-ink-900">{{ $l['name'] }} @if (! $l['item_id']) <span class="badge-green ml-1">New</span> @endif</div>
+                                <div class="font-mono text-xs text-ink-400">{{ $l['sku'] }}</div>
+                            </td>
+                            <td><input type="number" step="0.01" min="0.01" class="input text-right" wire:model.live.debounce.400ms="lines.{{ $i }}.qty" aria-label="Quantity of {{ $l['name'] }}"></td>
+                            <td><input type="number" step="1" min="0" class="input text-right" wire:model.live.debounce.400ms="lines.{{ $i }}.rate" aria-label="Price of {{ $l['name'] }}"></td>
+                            <td class="whitespace-nowrap text-right font-semibold">{{ amount(max(0, (float) $l['qty']) * max(0, (float) $l['rate'])) }}</td>
+                            <td><button type="button" class="btn-icon text-brand-600" wire:click="removeLine({{ $i }})" title="Remove this line" aria-label="Remove {{ $l['name'] }}"><x-icon name="trash" class="h-4 w-4" /></button></td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+            @error('lines.*.qty') <p class="error px-5">{{ $message }}</p> @enderror
+            @error('lines.*.rate') <p class="error px-5">{{ $message }}</p> @enderror
+
+            {{-- add a part --}}
+            <div class="border-t border-ink-100 p-5">
+                <label class="label" for="addpart">Add a part</label>
+                <input id="addpart" type="search" class="input" wire:model.live.debounce.300ms="partSearch" placeholder="Name, SKU or part number" autocomplete="off">
+                @if ($results->isNotEmpty())
+                    <ul class="mt-2 max-h-72 divide-y divide-ink-100 overflow-y-auto rounded-xl border border-ink-200 bg-white">
+                        @foreach ($results as $p)
+                            <li><button type="button" class="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-sm hover:bg-ink-50" wire:click="addPart({{ $p->id }})">
+                                <span><span class="font-semibold text-ink-900">{{ $p->name }}</span> <span class="font-mono text-xs text-ink-400">{{ $p->sku }}@if ($p->oem_no) · {{ $p->oem_no }}@endif</span></span>
+                                <span class="whitespace-nowrap text-right"><span class="font-semibold">{{ amount($p->selling_price) }}</span> <span class="block text-xs {{ (float) $p->stock_qty > 0 || $p->sourced ? 'text-ink-400' : 'text-brand-600' }}">{{ $p->sourced && (float) $p->stock_qty <= 0 ? 'From supplier' : rtrim(rtrim(number_format((float) $p->stock_qty, 2), '0'), '.').' in stock' }}</span></span>
+                            </button></li>
+                        @endforeach
+                    </ul>
+                @elseif (mb_strlen(trim($partSearch)) >= 2)
+                    <p class="mt-2 text-sm text-ink-400">No part found.</p>
+                @endif
+            </div>
+
+            <div class="grid gap-5 border-t border-ink-100 p-5 sm:grid-cols-2">
+                <div class="space-y-4">
+                    <div>
+                        <label class="label" for="ediscount">Discount (TZS)</label>
+                        <input id="ediscount" type="number" step="1" min="0" class="input" wire:model.live.debounce.400ms="editDiscount">
+                        @error('editDiscount') <p class="error">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="label" for="ereason">Why is the sale being changed? *</label>
+                        <input id="ereason" type="text" class="input" wire:model="editReason" maxlength="200" placeholder="e.g. wrong price entered, customer took 2 not 1">
+                        @error('editReason') <p class="error">{{ $message }}</p> @enderror
+                    </div>
+                    @if ($totals['refund'] > 0 || $totals['collect'] > 0)
+                        <div>
+                            <label class="label" for="emode">{{ $totals['refund'] > 0 ? 'Refund the difference by' : 'Collect the extra by' }}</label>
+                            <select id="emode" class="input" wire:model="editMode">
+                                @foreach ($modes as $m) <option value="{{ $m }}">{{ $m }}</option> @endforeach
+                            </select>
+                        </div>
+                    @endif
+                </div>
+                <dl class="space-y-1.5 text-sm">
+                    <div class="flex justify-between"><dt class="text-ink-500">Subtotal</dt><dd>{{ money($totals['subtotal']) }}</dd></div>
+                    <div class="flex justify-between border-t border-ink-100 pt-2 text-base font-extrabold"><dt>New total</dt><dd>{{ money($totals['total']) }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-ink-500">Was</dt><dd>{{ money($inv->grand_total) }} @if ($totals['diff'] != 0)<span class="ml-1 font-semibold {{ $totals['diff'] > 0 ? 'text-emerald-700' : 'text-brand-600' }}">({{ $totals['diff'] > 0 ? '+' : '−' }}{{ amount(abs($totals['diff'])) }})</span>@endif</dd></div>
+                    <div class="flex justify-between"><dt class="text-ink-500">Already paid</dt><dd>{{ money($totals['paid']) }}</dd></div>
+                    @if ($totals['refund'] > 0)
+                        <div class="rounded-lg bg-amber-50 p-3 text-amber-900">Paid more than the new total: <b>{{ money($totals['refund']) }}</b> will be recorded as a refund. Give it back to the customer.</div>
+                    @elseif ($totals['collect'] > 0)
+                        <div class="rounded-lg bg-amber-50 p-3 text-amber-900">Walk-in customers can't owe: collect <b>{{ money($totals['collect']) }}</b> now. It is recorded as a payment.</div>
+                    @else
+                        <div class="flex justify-between font-semibold"><dt class="text-ink-500">New balance</dt><dd class="{{ $totals['total'] - $totals['paid'] > 0 ? 'text-brand-600' : 'text-ink-400' }}">{{ money(max(0, $totals['total'] - $totals['paid'])) }}</dd></div>
+                    @endif
+                </dl>
+            </div>
+            @error('lines') <div class="mx-5 mb-4 rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-800">{{ $message }}</div> @enderror
+            <div class="flex justify-end gap-2 border-t border-ink-100 bg-ink-50/60 px-5 py-4">
+                <button type="button" class="btn-light" wire:click="cancelEdit">Cancel</button>
+                <button type="submit" class="btn-primary" wire:loading.attr="disabled" wire:target="saveEdit">Save changes</button>
+            </div>
+        </form>
+        @else
         {{-- what was bought --}}
         <div class="card overflow-hidden xl:col-span-2">
             <div class="card-header"><h3 class="card-title">What was bought</h3><span class="text-sm text-ink-500">{{ $inv->items->count() }} {{ $inv->items->count() === 1 ? 'line' : 'lines' }}</span></div>
@@ -71,6 +160,7 @@
                 <div class="flex justify-between"><dt class="text-ink-500">Balance</dt><dd class="font-bold {{ (float) $inv->balance > 0 && ! $cancelled ? 'text-brand-600' : 'text-ink-400' }}">{{ money($inv->balance) }}</dd></div>
             </dl>
         </div>
+        @endif
 
         <div class="space-y-6">
             {{-- customer --}}

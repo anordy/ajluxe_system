@@ -310,6 +310,24 @@
                 <x-photo-input model="photoData" reset="part-form-opened" :current="$editingId ? \App\Models\Part::find($editingId)?->imageUrl() : null" />
                 @error('photoData') <p class="error">{{ $message }}</p> @enderror
             </div>
+
+            <div class="sm:col-span-3">
+                <label class="label">More photos <span class="font-normal normal-case text-ink-400">(up to {{ \App\Models\Part::MORE_PHOTOS }} more, {{ \App\Models\Part::MORE_PHOTOS + 1 }} in all, shown on the website)</span></label>
+                <div class="grid gap-2">
+                    @foreach ($gallery as $gi => $path)
+                        <div class="flex items-center gap-3 rounded-lg border border-ink-100 p-2" wire:key="g{{ md5($path) }}">
+                            <img src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($path) }}" alt="" class="h-16 w-16 shrink-0 rounded-md bg-ink-50 object-contain">
+                            <button type="button" class="text-sm font-semibold text-brand-600 hover:underline" wire:click="removeExtraPhoto({{ $gi }})">Remove</button>
+                        </div>
+                    @endforeach
+                    @for ($n = 0; $n < \App\Models\Part::MORE_PHOTOS - count($gallery); $n++)
+                        <div class="rounded-lg border border-dashed border-ink-200 p-2" wire:key="x{{ count($gallery) }}-{{ $n }}">
+                            <x-photo-input model="extraData.{{ $n }}" reset="part-form-opened" size="h-14 w-14" />
+                        </div>
+                    @endfor
+                </div>
+                @error('extraData') <p class="error">{{ $message }}</p> @enderror
+            </div>
         </form>
         <x-slot:footer>
             <button type="button" class="btn-light" @click="open = false">Cancel</button>

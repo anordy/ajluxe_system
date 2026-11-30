@@ -42,6 +42,7 @@ class Permissions
 
         'sales.view'       => ['Invoices & payments: view and record payments', 'Money', ['manager', 'staff', 'workshop_manager']],
         'sales.manage'     => ['Cancel sales and undo payments', 'Money', ['manager']],
+        'sales.edit'       => ['Edit items, quantities and prices on a sale', 'Money', ['manager']],
         'reports'          => ['Reports and exports', 'Money', ['manager']],
 
         'website.requests' => ['Car requests and import orders', 'Website', ['manager', 'staff']],
@@ -52,7 +53,7 @@ class Permissions
     /** Roles whose ticks can be changed (the Administrator has everything). */
     public const EDITABLE = [User::MANAGER, User::WORKSHOP, User::STAFF, User::MECHANIC];
 
-    private const CACHE = 'role_permissions.v1';
+    private const CACHE = 'role_permissions.v2';
 
     private static ?array $loaded = null;
 

@@ -1,4 +1,20 @@
-@php $stock = $p->shopStock(); @endphp
+@php
+    $stock = $p->shopStock();
+    $wa = setting('whatsapp') ?: setting('phone');
+    $waNumber = $wa ? \App\Support\Phone::international($wa) : null;
+    $waText = [
+        'hello' => __('Hello :name, I would like to order:', ['name' => setting('business_name')]),
+        'part'  => trim($p->name.($p->brand && ! str_contains(strtolower($p->name), strtolower($p->brand)) ? ' ('.$p->brand.')' : '')),
+        'code'  => trim(($p->oem_no ? __('Part number').': '.$p->oem_no.' · ' : '').__('Our code').': '.$p->sku),
+        'qty'   => __('Quantity'),
+        'price' => __('Price'),
+        'each'  => __('each'),
+        'ask'   => __('Hello :name, is this available?', ['name' => setting('business_name')]),
+        'link'  => route('shop.product', [$p, $p->slug()]),
+        'cur'   => setting('currency', 'TZS'),
+        'unit'  => (float) $p->salePrice(),
+    ];
+@endphp
 <div class="wrap pt-8">
     <nav class="text-sm text-[#6B7280]" aria-label="{{ __('Breadcrumb') }}">
         <a href="{{ route('shop.catalog') }}" wire:navigate class="hover:text-[#16181B]">{{ __('Shop') }}</a>
@@ -7,17 +23,29 @@
     </nav>
 
     <div class="mt-6 grid gap-10 lg:grid-cols-2">
-        @php $pic = $p->imageUrl() ?: \App\Support\ProductArt::dataUri(...\App\Support\ProductArt::forCategory($p->category, $p->subcategory, $p->name)); @endphp
+        @php
+            $pic = $p->imageUrl() ?: \App\Support\ProductArt::dataUri(...\App\Support\ProductArt::forCategory($p->category, $p->subcategory, $p->name));
+            $photos = $p->photoUrls() ?: [$pic];
+        @endphp
         {{-- picture: zooms in where the mouse is; full-screen view with the button or a tap --}}
-        <div x-data="{ zoom: false, x: 50, y: 50, big: false,
-                    move(e) { const r = e.currentTarget.getBoundingClientRect(); this.x = (e.clientX - r.left) / r.width * 100; this.y = (e.clientY - r.top) / r.height * 100 } }"
-             class="relative aspect-square overflow-hidden rounded-xl border border-[#16181B]/10 bg-white">
+        <div x-data="{ zoom: false, x: 50, y: 50, big: false, i: 0, photos: @js($photos),
+                    go(d) { this.i = (this.i + d + this.photos.length) % this.photos.length },
+                    move(e) { const r = e.currentTarget.getBoundingClientRect(); this.x = (e.clientX - r.left) / r.width * 100; this.y = (e.clientY - r.top) / r.height * 100 } }">
+        <div class="relative aspect-square overflow-hidden rounded-xl border border-[#16181B]/10 bg-white">
             <div class="h-full w-full [@media(hover:hover)]:cursor-zoom-in" @mouseenter="zoom = true" @mouseleave="zoom = false" @mousemove="move($event)" @click="big = true">
-                <img src="{{ $pic }}" alt="{{ $p->name }}" data-fallback="{{ $p->drawingUrl() }}" onerror="if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback}"
+                <img src="{{ $photos[0] }}" :src="photos[i]" alt="{{ $p->name }}" data-fallback="{{ $p->drawingUrl() }}" onerror="if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback}"
                      class="h-full w-full object-contain p-6 transition-transform duration-150 ease-out motion-reduce:transition-none"
                      :style="zoom && window.matchMedia('(hover: hover)').matches ? `transform: scale(2.2); transform-origin: ${x}% ${y}%` : ''">
             </div>
             <x-shop.ribbon :part="$p" size="lg" />
+            @if (count($photos) > 1)
+                <button type="button" @click.stop="go(-1)" class="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 shadow ring-1 ring-[#16181B]/10 hover:bg-white" aria-label="{{ __('Previous photo') }}">
+                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+                </button>
+                <button type="button" @click.stop="go(1)" class="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 shadow ring-1 ring-[#16181B]/10 hover:bg-white" aria-label="{{ __('Next photo') }}">
+                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+                </button>
+            @endif
             <button type="button" @click="big = true" class="absolute bottom-4 left-4 flex h-11 w-11 items-center justify-center rounded-md bg-white shadow-md ring-1 ring-[#16181B]/10 hover:bg-[#F4F5F7]"
                     aria-label="{{ __('View full screen') }}" title="{{ __('View full screen') }}">
                 <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
@@ -25,13 +53,28 @@
             <template x-teleport="body">
                 <div x-show="big" x-cloak x-transition.opacity @keydown.escape.window="big = false" @click.self="big = false"
                      class="fixed inset-0 z-[80] flex items-center justify-center bg-[#16181B]/90 p-4" role="dialog" aria-modal="true" aria-label="{{ $p->name }}">
-                    <img src="{{ $pic }}" alt="{{ $p->name }}" class="max-h-full max-w-full rounded-lg bg-white object-contain p-4">
+                    <img src="{{ $photos[0] }}" :src="photos[i]" alt="{{ $p->name }}" class="max-h-full max-w-full rounded-lg bg-white object-contain p-4">
+                    @if (count($photos) > 1)
+                        <button type="button" @click="go(-1)" class="absolute left-4 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[#16181B]" aria-label="{{ __('Previous photo') }}"><svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+                        <button type="button" @click="go(1)" class="absolute right-4 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[#16181B]" aria-label="{{ __('Next photo') }}"><svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+                    @endif
                     <button type="button" @click="big = false" x-init="$watch('big', v => v && $nextTick(() => $el.focus()))"
                             class="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#16181B] hover:bg-[#F4F5F7]" aria-label="{{ __('Close') }}">
                         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
                     </button>
                 </div>
             </template>
+        </div>
+        @if (count($photos) > 1)
+            <div class="mt-3 grid grid-cols-4 gap-3" role="group" aria-label="{{ __('Photos') }}">
+                @foreach ($photos as $k => $url)
+                    <button type="button" @click="i = {{ $k }}" :class="i === {{ $k }} ? 'border-[#16181B] ring-1 ring-[#16181B]' : 'border-[#16181B]/10 hover:border-[#16181B]/40'"
+                            class="aspect-square overflow-hidden rounded-lg border bg-white p-1.5" aria-label="{{ __('Photo') }} {{ $k + 1 }}">
+                        <img src="{{ $url }}" alt="" class="h-full w-full object-contain" loading="lazy">
+                    </button>
+                @endforeach
+            </div>
+        @endif
         </div>
 
         <div>
@@ -81,6 +124,18 @@
                         <button type="button" class="s-btn-line flex-1 rounded-md" @click="Livewire.dispatch('open-car-request', { parts: @js($p->name) })">{{ __('Ask us to get it') }}</button>
                         <x-shop.wish-button :part="$p" size="lg" />
                     </div>
+                @endif
+                @if ($waNumber)
+                    <a :href="'https://wa.me/{{ $waNumber }}?text=' + encodeURIComponent(
+                            {{ $stock > 0 ? '1' : '0' }}
+                            ? [@js($waText['hello']), '• ' + @js($waText['part']), '• ' + @js($waText['code']), '• ' + @js($waText['qty']) + ': ' + qty, '• ' + @js($waText['price']) + ': ' + @js($waText['cur']) + ' ' + Math.round(@js($waText['unit'])).toLocaleString('en-US') + ' ' + @js($waText['each']), @js($waText['link'])].join('\n')
+                            : [@js($waText['ask']), '• ' + @js($waText['part']), '• ' + @js($waText['code']), @js($waText['link'])].join('\n'))"
+                       href="https://wa.me/{{ $waNumber }}" target="_blank" rel="noopener"
+                       onclick="window.gtag && gtag('event', 'whatsapp_order', { item_id: @js($p->sku), item_name: @js($p->name) })"
+                       class="mt-3 flex h-12 max-w-md items-center justify-center gap-2 rounded-md bg-[#25D366] px-5 font-semibold text-white transition-colors hover:bg-[#1EBE5A]">
+                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>
+                        {{ $stock > 0 ? __('Order on WhatsApp') : __('Ask on WhatsApp') }}
+                    </a>
                 @endif
             </div>
 

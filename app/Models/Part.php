@@ -35,6 +35,7 @@ class Part extends Model
             'show_online'       => 'boolean',
             'sourced'           => 'boolean',
             'specs'             => 'array',
+            'gallery'           => 'array',
             'tax_rate'       => 'decimal:2',
             'stock_qty'      => 'decimal:2',
             'reorder_level'  => 'decimal:2',
@@ -436,6 +437,26 @@ class Part extends Model
     public function slug(): string
     {
         return \Illuminate\Support\Str::slug($this->name.' '.$this->brand) ?: 'part';
+    }
+
+    /** Most photos a part can have: the main one plus this many more. */
+    public const MORE_PHOTOS = 3;
+
+    /** Paths of the extra photos (not the main one). */
+    public function galleryPaths(): array
+    {
+        return array_slice(array_values(array_filter((array) ($this->gallery ?? []), 'is_string')), 0, self::MORE_PHOTOS);
+    }
+
+    /** Every photo for the product page: the main photo first, then the extra ones. */
+    public function photoUrls(): array
+    {
+        $disk = Storage::disk('public');
+
+        return array_values(array_filter(array_merge(
+            [$this->imageUrl()],
+            array_map(fn ($path) => $disk->url($path), $this->galleryPaths()),
+        )));
     }
 
     public function imageUrl(): ?string

@@ -43,6 +43,10 @@ class Index extends Component
     public array $form = [];
     /** new photo as a data URL (shrunk in the browser, sent with Save) */
     public ?string $photoData = null;
+
+    /** extra photos kept on the part (paths) and new ones picked in the form (upload tokens) */
+    public array $gallery = [];
+    public array $extraData = [];
     public string $opening_qty = '';
 
     /** cars this part fits: [['m' => car_model_id, 'e' => car_engine_id|null], ...] */
@@ -74,7 +78,7 @@ class Index extends Component
         $this->authorizeManage();
         $this->editingId = null;
         $this->form = self::blank();
-        $this->reset(['photoData', 'opening_qty', 'fits', 'fitMake', 'fitModel', 'fitEngine']);
+        $this->reset(['photoData', 'opening_qty', 'fits', 'fitMake', 'fitModel', 'fitEngine', 'gallery', 'extraData']);
         $this->resetValidation();
         $this->showForm = true;
         $this->dispatch('part-form-opened');
@@ -96,11 +100,20 @@ class Index extends Component
         foreach (['purchase_price', 'selling_price', 'min_selling_price', 'discount_percent', 'tax_rate', 'reorder_level'] as $n) {
             $this->form[$n] = (float) $p->{$n} ? (string) ($p->{$n} + 0) : '';   // 45000.00 → 45000
         }
-        $this->reset(['photoData', 'opening_qty', 'fitMake', 'fitModel', 'fitEngine']);
+        $this->reset(['photoData', 'opening_qty', 'fitMake', 'fitModel', 'fitEngine', 'extraData']);
+        $this->gallery = $p->galleryPaths();
         $this->fits = $p->fitments()->get()->map(fn ($f) => ['m' => $f->car_model_id, 'e' => $f->car_engine_id])->all();
         $this->resetValidation();
         $this->showForm = true;
         $this->dispatch('part-form-opened');
+    }
+
+    /** Take an extra photo off the part (done when the form is saved). */
+    public function removeExtraPhoto(int $i): void
+    {
+        unset($this->gallery[$i]);
+        $this->gallery = array_values($this->gallery);
+        $this->extraData = [];
     }
 
     // ---------------------------------------------------------------- cars the part fits
@@ -229,7 +242,22 @@ class Index extends Component
             }
         }
 
-        DB::transaction(function () use ($data, $photo) {
+        $newExtras = [];
+        foreach (array_slice(array_values(array_filter($this->extraData)), 0, max(0, Part::MORE_PHOTOS - count($this->gallery))) as $token) {
+            try {
+                $newExtras[] = ImageData::store($token, 'parts');
+            } catch (\InvalidArgumentException $e) {
+                foreach ($newExtras as $done) {
+                    Storage::disk('public')->delete($done);
+                }
+                $this->addError('extraData', $e->getMessage());
+
+                return;
+            }
+        }
+        $removedExtras = [];
+
+        DB::transaction(function () use ($data, $photo, $newExtras, &$removedExtras) {
             if ($this->editingId) {
                 $part = Part::findOrFail($this->editingId);
                 $data['sku'] ??= $part->sku;
@@ -254,6 +282,13 @@ class Index extends Component
                 }
             }
 
+            // extra photos: the ones kept plus the new ones, at most MORE_PHOTOS
+            $before = $part->galleryPaths();
+            $keep = array_values(array_intersect($this->gallery, $before));
+            $gallery = array_slice(array_merge($keep, $newExtras), 0, Part::MORE_PHOTOS);
+            $removedExtras = array_values(array_diff($before, $gallery));
+            $part->forceFill(['gallery' => $gallery ?: null])->save();
+
             if ($photo) {
                 $old = $part->image_path;
                 $part->update(['image_path' => $photo]);
@@ -263,8 +298,12 @@ class Index extends Component
             }
         });
 
+        foreach ($removedExtras as $path) {
+            Storage::disk('public')->delete($path);
+        }
+
         $this->showForm = false;
-        $this->reset(['photoData', 'opening_qty']);
+        $this->reset(['photoData', 'opening_qty', 'gallery', 'extraData']);
         $this->toast($this->editingId ? 'Part updated.' : 'Part added.');
     }
 
