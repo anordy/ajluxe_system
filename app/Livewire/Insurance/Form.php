@@ -18,7 +18,10 @@ class Form extends Component
     public ?int $proformaId = null;
 
     public string $date = '';
+    /** insurance company picked from Customers ('' = typed by hand) */
+    public string $insurer_customer_id = '';
     public string $insurer_name = '';
+    public string $insurer_vrn = '';
     public string $insurer_address = '';
     public string $insurer_tin = '';
     public string $claim_no = '';
@@ -63,7 +66,8 @@ class Form extends Component
 
     private function fillFrom(Doc $d): void
     {
-        foreach (['insurer_name', 'insurer_address', 'insurer_tin', 'claim_no', 'policy_no', 'insured_name', 'insured_phone', 'vehicle_reg', 'vehicle', 'chassis_no', 'notes'] as $f) {
+        $this->insurer_customer_id = (string) ($d->insurer_customer_id ?? '');
+        foreach (['insurer_name', 'insurer_address', 'insurer_tin', 'insurer_vrn', 'claim_no', 'policy_no', 'insured_name', 'insured_phone', 'vehicle_reg', 'vehicle', 'chassis_no', 'notes'] as $f) {
             $this->$f = (string) $d->$f;
         }
         $num = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.') ?: '0';
@@ -81,6 +85,21 @@ class Form extends Component
     {
         unset($this->lines[$i]);
         $this->lines = array_values($this->lines) ?: [['description' => '', 'qty' => '1', 'rate' => '']];
+    }
+
+    /** Choosing an insurance company from Customers fills its name, address, TIN and VRN. */
+    public function updatedInsurerCustomerId(): void
+    {
+        $c = \App\Models\Customer::find((int) $this->insurer_customer_id);
+        if (! $c) {
+            $this->insurer_customer_id = '';
+
+            return;
+        }
+        $this->insurer_name = $c->name;
+        $this->insurer_address = (string) $c->address;
+        $this->insurer_tin = (string) $c->tin;
+        $this->insurer_vrn = (string) $c->vrn;
     }
 
     /** Picking an insurer we used before fills its address and TIN. */
@@ -115,6 +134,8 @@ class Form extends Component
             'insurer_name'       => 'required|string|max:255',
             'insurer_address'    => 'nullable|string|max:300',
             'insurer_tin'        => 'nullable|string|max:40',
+            'insurer_vrn'        => 'nullable|string|max:40',
+            'insurer_customer_id' => 'nullable|integer|exists:customers,id',
             'claim_no'           => 'nullable|string|max:60',
             'policy_no'          => 'nullable|string|max:60',
             'insured_name'       => 'nullable|string|max:255',
@@ -137,14 +158,15 @@ class Form extends Component
         $t = Doc::totals($this->lines, (float) $this->labour_charge, (float) $this->vat_rate);
         $data = [
             'date' => $this->date, 'insurer_name' => trim($this->insurer_name), 'insurer_address' => trim($this->insurer_address) ?: null,
-            'insurer_tin' => trim($this->insurer_tin) ?: null, 'claim_no' => trim($this->claim_no) ?: null, 'policy_no' => trim($this->policy_no) ?: null,
+            'insurer_tin' => trim($this->insurer_tin) ?: null, 'insurer_vrn' => trim($this->insurer_vrn) ?: null, 'claim_no' => trim($this->claim_no) ?: null, 'policy_no' => trim($this->policy_no) ?: null,
             'insured_name' => trim($this->insured_name) ?: null, 'insured_phone' => trim($this->insured_phone) ?: null,
             'vehicle_reg' => strtoupper(trim($this->vehicle_reg)), 'vehicle' => trim($this->vehicle) ?: null, 'chassis_no' => trim($this->chassis_no) ?: null,
             'materials_total' => $t['materials'], 'labour_charge' => max(0, (float) $this->labour_charge), 'vat_rate' => (float) $this->vat_rate,
             'vat_amount' => $t['vat'], 'grand_total' => $t['total'], 'notes' => trim($this->notes) ?: null,
         ];
 
-        $doc = DB::transaction(function () use ($data) {
+        $doc = DB::transaction(function () use (&$data) {
+            $data['insurer_customer_id'] = $this->rememberInsurer($data);
             if ($this->doc) {
                 $doc = $this->doc;
                 if (! $doc->isProforma() && (float) $doc->paid_amount > $data['grand_total']) {
@@ -177,6 +199,27 @@ class Form extends Component
         return $this->redirect(route('insurance.index', ['tab' => $doc->type, 'printed' => $doc->id]), navigate: true);
     }
 
+    /**
+     * Keep the insurance company in Customers (type Insurance) so its TIN and VRN are remembered:
+     * update the chosen one with what was typed, or add a new one the first time.
+     */
+    private function rememberInsurer(array $data): int
+    {
+        $fields = ['address' => $data['insurer_address'], 'tin' => $data['insurer_tin'], 'vrn' => $data['insurer_vrn']];
+        $c = $this->insurer_customer_id !== '' ? \App\Models\Customer::find((int) $this->insurer_customer_id) : null;
+        $c ??= \App\Models\Customer::where('type', 'Insurance')->whereRaw('LOWER(name) = ?', [mb_strtolower($data['insurer_name'])])->first();
+        if ($c) {
+            // fill in what the customer card is missing; never wipe what it has
+            $c->fill(array_filter($fields, fn ($v, $k) => $v !== null && $v !== '' && blank($c->$k), ARRAY_FILTER_USE_BOTH))->save();
+
+            return $c->id;
+        }
+        $c = \App\Models\Customer::create(['code' => Numbering::code('customer', 'CUS'), 'name' => $data['insurer_name'], 'type' => 'Insurance', 'is_active' => true] + $fields);
+        Audit::log('Customers', 'CREATE', $c->code, $c->name.' (insurance company, from '.($this->type === Doc::PROFORMA ? 'proforma' : 'tax invoice').')');
+
+        return $c->id;
+    }
+
     public function render()
     {
         $t = Doc::totals($this->lines, (float) $this->labour_charge, (float) $this->vat_rate);
@@ -184,7 +227,8 @@ class Form extends Component
 
         return view('livewire.insurance.form', [
             'totals'   => $t,
-            'insurers' => Doc::query()->select('insurer_name')->distinct()->orderBy('insurer_name')->limit(100)->pluck('insurer_name'),
+            'insurers' => \App\Models\Customer::where('type', 'Insurance')->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'vehicles' => Vehicle::with('customer:id,name')->orderBy('reg_no')->limit(1000)->get(['id', 'reg_no', 'make', 'model', 'customer_id']),
             'from'     => $this->proformaId ? Doc::find($this->proformaId) : null,
         ])->title(ucfirst($title));
     }

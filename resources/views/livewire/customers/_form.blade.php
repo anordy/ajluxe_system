@@ -16,7 +16,7 @@
     </div>
     <div>
         <label class="label">Type</label>
-        <select wire:model="form.type" class="input">
+        <select wire:model.live="form.type" class="input">
             @foreach ($types as $t) <option>{{ $t }}</option> @endforeach
         </select>
     </div>
@@ -29,9 +29,15 @@
         <label class="label">Address</label>
         <input wire:model="form.address" class="input" placeholder="Area, city">
     </div>
-    <div>
-        <label class="label">TIN</label>
-        <input wire:model="form.tin" class="input">
+    <div class="grid grid-cols-2 gap-3">
+        <div>
+            <label class="label">TIN</label>
+            <input wire:model="form.tin" class="input">
+        </div>
+        <div>
+            <label class="label">VRN</label>
+            <input wire:model="form.vrn" class="input">
+        </div>
     </div>
     <div>
         <label class="label">Credit limit ({{ setting('currency') }})</label>

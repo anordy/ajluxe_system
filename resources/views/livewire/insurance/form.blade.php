@@ -9,14 +9,22 @@
             <h3 class="card-title mb-4">Insurance company (M/S)</h3>
             <div class="grid gap-3 sm:grid-cols-2">
                 <div class="sm:col-span-2">
+                    <label class="label" for="pick">Choose from customers</label>
+                    <select id="pick" class="input" wire:model.live="insurer_customer_id">
+                        <option value="">— New insurance company (type below) —</option>
+                        @foreach ($insurers as $c) <option value="{{ $c->id }}">{{ $c->name }}</option> @endforeach
+                    </select>
+                    <p class="hint">Customers of type <b>Insurance</b>. A new company you type is saved to Customers with its TIN and VRN.</p>
+                </div>
+                <div class="sm:col-span-2">
                     <label class="label" for="ins">Company name *</label>
-                    <input id="ins" list="insurers" class="input" wire:model.blur="insurer_name" placeholder="e.g. CRDB Insurance">
-                    <datalist id="insurers">@foreach ($insurers as $n) <option value="{{ $n }}"> @endforeach</datalist>
+                    <input id="ins" class="input" wire:model.blur="insurer_name" placeholder="e.g. CRDB Insurance">
                     @error('insurer_name') <p class="error">{{ $message }}</p> @enderror
                 </div>
                 <div class="sm:col-span-2"><label class="label" for="addr">Address</label><input id="addr" class="input" wire:model="insurer_address" placeholder="P.O Box 268, Dar es Salaam"></div>
                 <div><label class="label" for="itin">Insurer TIN</label><input id="itin" class="input" wire:model="insurer_tin"></div>
-                <div><label class="label" for="dt">Date *</label><input id="dt" type="date" class="input" wire:model="date">@error('date')<p class="error">{{ $message }}</p>@enderror</div>
+                <div><label class="label" for="ivrn">Insurer VRN</label><input id="ivrn" class="input" wire:model="insurer_vrn"></div>
+                <div class="sm:col-span-2"><label class="label" for="dt">Date *</label><input id="dt" type="date" class="input" wire:model="date">@error('date')<p class="error">{{ $message }}</p>@enderror</div>
                 <div><label class="label" for="cl">Claim number</label><input id="cl" class="input" wire:model="claim_no"></div>
                 <div><label class="label" for="po">Policy number</label><input id="po" class="input" wire:model="policy_no"></div>
             </div>
@@ -27,7 +35,8 @@
             <div class="grid gap-3 sm:grid-cols-2">
                 <div>
                     <label class="label" for="reg">Registration no. *</label>
-                    <input id="reg" class="input font-mono uppercase" wire:model.blur="vehicle_reg" placeholder="T 426 EJE">
+                    <input id="reg" list="regs" class="input font-mono uppercase" wire:model.blur="vehicle_reg" placeholder="T 426 EJE" autocomplete="off">
+                    <datalist id="regs">@foreach ($vehicles as $v) <option value="{{ $v->reg_no }}">{{ trim($v->make.' '.$v->model) }}@if ($v->customer) · {{ $v->customer->name }}@endif</option> @endforeach</datalist>
                     @error('vehicle_reg') <p class="error">{{ $message }}</p> @enderror
                 </div>
                 <div><label class="label" for="veh">Make &amp; model</label><input id="veh" class="input" wire:model="vehicle" placeholder="Subaru Forester SJ"></div>
@@ -35,7 +44,7 @@
                 <div><label class="label" for="iname">Insured (car owner)</label><input id="iname" class="input" wire:model="insured_name"></div>
                 <div><label class="label" for="iph">Owner's phone</label><input id="iph" class="input" wire:model="insured_phone"></div>
             </div>
-            <p class="mt-3 text-xs text-ink-400">Type a plate we already have in Vehicles and the car, chassis and owner fill in by themselves.</p>
+            <p class="mt-3 text-xs text-ink-400">Pick a registered vehicle from the list (or type a new plate). A registered one fills the car, chassis and owner by itself.</p>
         </div>
     </div>
 

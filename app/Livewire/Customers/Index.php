@@ -107,7 +107,7 @@ class Index extends Component
     {
         return [
             'name' => '', 'type' => 'Individual', 'phone' => '', 'alt_phone' => '', 'email' => '', 'address' => '',
-            'tin' => '', 'credit_limit' => '', 'opening_balance' => '', 'notes' => '', 'is_active' => true,
+            'tin' => '', 'vrn' => '', 'credit_limit' => '', 'opening_balance' => '', 'notes' => '', 'is_active' => true,
         ];
     }
 
@@ -121,6 +121,7 @@ class Index extends Component
             'form.email'           => 'nullable|email|max:120',
             'form.address'         => 'nullable|string|max:255',
             'form.tin'             => 'nullable|string|max:40',
+            'form.vrn'             => 'nullable|string|max:40',
             'form.credit_limit'    => 'nullable|numeric|min:0',
             'form.opening_balance' => 'nullable|numeric',
             'form.notes'           => 'nullable|string|max:1000',

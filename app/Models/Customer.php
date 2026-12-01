@@ -14,7 +14,7 @@ class Customer extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
-        'code', 'name', 'type', 'phone', 'alt_phone', 'email', 'address', 'tin',
+        'code', 'name', 'type', 'phone', 'alt_phone', 'email', 'address', 'tin', 'vrn',
         'credit_limit', 'opening_balance', 'notes', 'is_active',
     ];
 

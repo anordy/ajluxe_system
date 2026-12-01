@@ -31,7 +31,7 @@ class InsuranceDocument extends Model
     ];
 
     protected $fillable = [
-        'type', 'number', 'date', 'status', 'proforma_id', 'insurer_name', 'insurer_address', 'insurer_tin', 'claim_no', 'policy_no',
+        'type', 'number', 'date', 'status', 'proforma_id', 'insurer_customer_id', 'insurer_name', 'insurer_address', 'insurer_tin', 'insurer_vrn', 'claim_no', 'policy_no',
         'insured_name', 'insured_phone', 'vehicle_reg', 'vehicle', 'chassis_no', 'materials_total', 'labour_charge', 'vat_rate',
         'vat_amount', 'grand_total', 'paid_amount', 'paid_on', 'payment_ref', 'notes', 'created_by',
     ];
@@ -57,6 +57,11 @@ class InsuranceDocument extends Model
     public function taxInvoice(): HasOne
     {
         return $this->hasOne(self::class, 'proforma_id')->where('status', '!=', 'cancelled');
+    }
+
+    public function insurer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class, 'insurer_customer_id');
     }
 
     public function creator(): BelongsTo

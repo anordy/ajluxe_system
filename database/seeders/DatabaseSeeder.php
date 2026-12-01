@@ -67,7 +67,7 @@ class DatabaseSeeder extends Seeder
             'part_brand'       => ['Genuine (OEM)', 'Toyota Genuine', 'Denso', 'Bosch', 'NGK', 'KYB', 'Castrol', 'Total', 'Shell', 'Other'],
             'unit'             => ['Pcs', 'Set', 'Pair', 'Litre', 'Kg', 'Box', 'Metre'],
             'payment_mode'     => ['Cash', 'M-Pesa', 'Mixx by Yas', 'Airtel Money', 'HaloPesa', 'Bank Transfer', 'Card', 'Cheque'],
-            'customer_type'    => ['Individual', 'Company', 'Fleet', 'Workshop', 'Government'],
+            'customer_type'    => ['Individual', 'Company', 'Fleet', 'Workshop', 'Government', 'Insurance'],
             'priority'         => ['Low', 'Normal', 'High', 'Urgent'],
             'specialization'   => ['General Mechanic', 'Auto Electrician', 'Panel Beater', 'Painter', 'AC Technician', 'Diagnostics'],
         ];

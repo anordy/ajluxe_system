@@ -38,7 +38,7 @@
             <dl class="divide-y divide-ink-100 text-sm">
                 @foreach ([
                     'Phone' => $customer->phone, 'Other phone' => $customer->alt_phone, 'Email' => $customer->email,
-                    'Address' => $customer->address, 'TIN' => $customer->tin,
+                    'Address' => $customer->address, 'TIN' => $customer->tin, 'VRN' => $customer->vrn,
                     'Opening balance' => (float) $customer->opening_balance ? money($customer->opening_balance) : null,
                 ] as $label => $value)
                     <div class="flex justify-between gap-4 px-5 py-3">

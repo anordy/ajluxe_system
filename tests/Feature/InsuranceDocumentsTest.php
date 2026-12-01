@@ -100,4 +100,35 @@ class InsuranceDocumentsTest extends TestCase
         $this->get(route('insurance.index'))->assertForbidden();
         $this->get(route('print.insurance', $pf))->assertForbidden();
     }
+
+    public function test_insurer_from_customers_with_tin_and_vrn_and_new_ones_are_remembered(): void
+    {
+        $this->seed();
+        $this->actingAs(User::factory()->role(User::MANAGER)->create());
+        $this->assertContains('Insurance', list_options('customer_type'));
+        $jub = \App\Models\Customer::create(['code' => 'CUS-0901', 'name' => 'Jubilee Insurance', 'type' => 'Insurance', 'address' => 'P.O Box 20524, Dar es Salaam',
+            'tin' => '100-200-300', 'vrn' => '40-012345-K', 'is_active' => true]);
+        $owner = \App\Models\Customer::create(['code' => 'CUS-0902', 'name' => 'Mgosi', 'type' => 'Individual', 'phone' => '0710012069', 'is_active' => true]);
+        \App\Models\Vehicle::create(['customer_id' => $owner->id, 'reg_no' => 'T 426 EJE', 'make' => 'Subaru', 'model' => 'Forester', 'year' => 2014, 'vin' => 'SJ5-0123']);
+
+        Livewire::withQueryParams([])->test(Form::class)
+            ->assertSee('Jubilee Insurance')->assertSee('T 426 EJE')               // insurer dropdown + vehicle list
+            ->set('insurer_customer_id', (string) $jub->id)
+            ->assertSet('insurer_name', 'Jubilee Insurance')->assertSet('insurer_tin', '100-200-300')->assertSet('insurer_vrn', '40-012345-K')
+            ->set('vehicle_reg', 't 426 eje')->assertSet('vehicle', 'Subaru Forester (2014)')->assertSet('insured_name', 'Mgosi')->assertSet('chassis_no', 'SJ5-0123')
+            ->set('lines', [['description' => 'Bonnet', 'qty' => '1', 'rate' => '1200000']])
+            ->call('save')->assertHasNoErrors();
+        $doc = Doc::latest('id')->first();
+        $this->assertSame($jub->id, $doc->insurer_customer_id);
+        $this->get(route('print.insurance', $doc))->assertSee('40-012345-K');
+
+        // a new company typed by hand becomes an Insurance customer with its TIN and VRN
+        Livewire::withQueryParams([])->test(Form::class)
+            ->set('insurer_name', 'Alliance Insurance')->set('insurer_tin', '111-222-333')->set('insurer_vrn', '40-999-Z')
+            ->set('vehicle_reg', 'T 100 ABC')->set('lines', [['description' => 'Door', 'qty' => '1', 'rate' => '500000']])
+            ->call('save')->assertHasNoErrors();
+        $new = \App\Models\Customer::where('name', 'Alliance Insurance')->first();
+        $this->assertSame(['Insurance', '111-222-333', '40-999-Z'], [$new->type, $new->tin, $new->vrn]);
+        Livewire::withQueryParams([])->test(Form::class)->assertSee('Alliance Insurance');
+    }
 }

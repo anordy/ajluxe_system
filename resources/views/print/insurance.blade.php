@@ -125,6 +125,7 @@
                     <tr><td>Name</td><td><b style="font-size:13px">{{ $doc->insurer_name }}</b></td></tr>
                     @if ($doc->insurer_address)<tr><td>Address</td><td>{{ $doc->insurer_address }}</td></tr>@endif
                     @if ($doc->insurer_tin)<tr><td>TIN</td><td>{{ $doc->insurer_tin }}</td></tr>@endif
+                    @if ($doc->insurer_vrn)<tr><td>VRN</td><td>{{ $doc->insurer_vrn }}</td></tr>@endif
                     <tr><td>Vehicle</td><td><span class="plate">{{ $doc->vehicle_reg }}</span>@if ($doc->vehicle) &nbsp;{{ $doc->vehicle }}@endif</td></tr>
                     @if ($doc->chassis_no)<tr><td>Chassis / VIN</td><td style="font-family:Consolas,monospace">{{ $doc->chassis_no }}</td></tr>@endif
                     @if ($doc->insured_name)<tr><td>Insured</td><td>{{ $doc->insured_name }}@if ($doc->insured_phone) · {{ $doc->insured_phone }}@endif</td></tr>@endif
