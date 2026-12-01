@@ -22,6 +22,14 @@ class Settings
         'phone'            => '',
         'email'            => '',
         'tin'              => '',
+        'phone2'           => '',                 // optional second phone, printed next to the main one
+        'stamp_on_print'   => '1',                // stamp + signature on printed invoices
+        'stamp_top'        => '',                 // empty = business name
+        'stamp_middle'     => 'P.O. Box 14113',
+        'stamp_bottom'     => 'KIJITONYAMA, DAR ES SALAAM',
+        'stamp_path'       => '',                 // uploaded stamp picture (replaces the drawn stamp)
+        'signature_path'   => '',
+        'signer_name'      => '',
         'vrn'              => '',
         'currency'         => 'TZS',
         'default_tax_rate' => '0',
@@ -37,6 +45,8 @@ class Settings
         'prefix_credit_note' => 'CRN',
         'prefix_debit_note'  => 'DBN',
         'prefix_order'       => 'ORD',
+        'prefix_insurance_proforma' => 'PF',
+        'prefix_insurance_invoice'  => 'TI',
         'whatsapp'           => '',
         'opening_hours'      => 'Mon – Sat, 8:00 – 18:00',
         'low_stock_alert'  => '1',
@@ -103,8 +113,19 @@ class Settings
         });
     }
 
+    /** Unsaved values shown in a preview (e.g. the stamp on the Settings page); null clears them. */
+    private static ?array $preview = null;
+
+    public static function preview(?array $values): void
+    {
+        self::$preview = $values;
+    }
+
     public static function get(string $key, mixed $default = null): mixed
     {
+        if (self::$preview !== null && array_key_exists($key, self::$preview)) {
+            return self::$preview[$key];
+        }
         $all = self::all();
 
         return array_key_exists($key, $all) && $all[$key] !== null ? $all[$key] : $default;

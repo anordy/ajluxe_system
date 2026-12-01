@@ -15,7 +15,7 @@ class Numbering
     public static function next(string $key, int $pad = 4): string
     {
         $year = (int) now()->format('Y');
-        $prefix = Settings::get('prefix_'.$key, strtoupper($key));
+        $prefix = Settings::get('prefix_'.$key, Settings::DEFAULTS['prefix_'.$key] ?? strtoupper($key));
 
         $number = DB::transaction(function () use ($key, $year) {
             DB::table('sequences')->insertOrIgnore(['key' => $key, 'year' => $year, 'last_number' => 0]);

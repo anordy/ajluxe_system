@@ -121,6 +121,11 @@ Route::middleware(['staff.host', 'auth:web'])->group(function () {   // staff lo
             Route::get('/job-cards/new', Livewire\JobCards\Create::class)->middleware('perm:job_cards.manage')->name('job-cards.create');
             Route::get('/job-cards/{jobCard}', Livewire\JobCards\Show::class)->name('job-cards.show');
         });
+        Route::middleware('perm:insurance')->group(function () {
+            Route::get('/insurance', Livewire\Insurance\Index::class)->name('insurance.index');
+            Route::get('/insurance/new', Livewire\Insurance\Form::class)->name('insurance.create');
+            Route::get('/insurance/{insurance}/edit', Livewire\Insurance\Form::class)->name('insurance.edit');
+        });
         Route::get('/invoices', Livewire\Invoices\Index::class)->middleware('perm:sales.view')->name('invoices.index');
         Route::get('/invoices/{invoice}', Livewire\Sales\Show::class)->middleware('perm:sales.view,pos')->name('invoices.show');
 
@@ -157,6 +162,7 @@ Route::middleware(['staff.host', 'auth:web'])->group(function () {   // staff lo
             Route::get('/sale/{invoice}', 'thermal')->name('thermal');
             Route::get('/purchase-order/{purchaseOrder}', 'purchaseOrder')->name('purchase-order');
             Route::get('/return/{stockReturn}', 'stockReturn')->name('return');
+            Route::get('/insurance/{insuranceDocument}', 'insurance')->name('insurance');
         });
 
         // ---- Reports & import (Phase 5) ----

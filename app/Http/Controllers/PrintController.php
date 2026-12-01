@@ -108,6 +108,15 @@ class PrintController extends Controller
         return view('print.receipt', ['p' => $payment, 'title' => 'PAYMENT RECEIPT']);
     }
 
+    /** Insurance proforma / tax invoice (A4). */
+    public function insurance(\App\Models\InsuranceDocument $insuranceDocument)
+    {
+        $this->allow('insurance');
+        $insuranceDocument->load(['items', 'proforma']);
+
+        return view('print.insurance', ['doc' => $insuranceDocument]);
+    }
+
     private function allow(string ...$permissions): void
     {
         abort_unless(auth()->user()?->allows(...$permissions), 403);

@@ -88,9 +88,9 @@
     </div>
 
     @unless ($proforma)
-        <div class="sign">
+        <div class="sign" style="align-items:end;margin-top:96px;margin-bottom:34px">
             <div>Customer's signature &amp; date</div>
-            <div>Authorised signature &amp; stamp — {{ setting('business_name') }}</div>
+            <x-print.signoff />
         </div>
     @endunless
 @endsection

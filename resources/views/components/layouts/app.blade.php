@@ -46,6 +46,7 @@
         ],
         'Finance' => [
             ['Invoices & Payments', 'invoices.*', 'doc', ['sales.view']],
+            ['Insurance Invoices', 'insurance.*', 'shield', ['insurance']],
             ['Reports', 'reports.index', 'chart', ['reports']],
         ],
         'Administration' => [
@@ -113,7 +114,7 @@
                     <div class="truncate text-sm font-semibold text-white">{{ $user->name }}</div>
                     <div class="text-[11px] text-ink-400">{{ $user->roleLabel() }}</div>
                 </div>
-                <a href="{{ route('password.change') }}" wire:navigate class="btn-icon !text-ink-400 hover:!bg-white/5 hover:!text-white" title="Change password"><x-icon name="key" class="h-4 w-4" /></a>
+                <a href="{{ route('password.change') }}" wire:navigate class="btn-icon !text-ink-400 hover:!bg-white/5 hover:!text-white" title="My account: password &amp; signature"><x-icon name="key" class="h-4 w-4" /></a>
                 <form method="POST" action="{{ route('logout') }}">@csrf
                     <button class="btn-icon !text-ink-400 hover:!bg-white/5 hover:!text-white" title="Sign out"><x-icon name="logout" class="h-4 w-4" /></button>
                 </form>

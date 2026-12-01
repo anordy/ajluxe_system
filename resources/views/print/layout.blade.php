@@ -66,7 +66,7 @@
         .note { font-size: 11px; color: #444; margin-top: 10px; white-space: pre-line; }
 
         .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 36px; }
-        .sign div { border-top: 1px solid #111; padding-top: 5px; font-size: 10.5px; color: #444; }
+        .sign > div:first-child { border-top: 1px solid #111; padding-top: 5px; font-size: 10.5px; color: #444; }
         .stamp { position: absolute; top: 46%; left: 50%; transform: translate(-50%, -50%) rotate(-18deg); font-size: 64px; font-weight: 900; letter-spacing: 6px; opacity: .07; pointer-events: none; }
         .foot { margin-top: auto; padding-top: 18px; text-align: center; font-size: 10.5px; color: #666; }
         .foot .thanks { font-weight: 700; color: #111; font-size: 11.5px; margin-bottom: 3px; }
@@ -87,7 +87,7 @@
                     <p class="tag">{{ setting('business_tagline') }}</p>
                     <div class="contact">
                         @if (setting('address')) {{ setting('address') }}<br> @endif
-                        {{ collect([setting('phone') ? 'Tel: '.setting('phone') : null, setting('email')])->filter()->implode('  ·  ') }}
+                        {{ collect([collect([setting('phone'), setting('phone2')])->filter()->isNotEmpty() ? 'Tel: '.collect([setting('phone'), setting('phone2')])->filter()->implode(' / ') : null, setting('email')])->filter()->implode('  ·  ') }}
                         @if (setting('tin') || setting('vrn'))<br>{{ collect([setting('tin') ? 'TIN: '.setting('tin') : null, setting('vrn') ? 'VRN: '.setting('vrn') : null])->filter()->implode('  ·  ') }}@endif
                     </div>
                 </div>

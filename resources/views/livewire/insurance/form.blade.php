@@ -1,0 +1,88 @@
+<form wire:submit="save" class="space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <a href="{{ route('insurance.index', ['tab' => $type]) }}" wire:navigate class="text-sm font-semibold text-ink-500 hover:text-ink-900">← Insurance invoices</a>
+        @if ($from) <span class="badge-blue">Tax invoice for proforma {{ $from->number }}: change anything the insurer did not approve</span> @endif
+    </div>
+
+    <div class="grid gap-5 lg:grid-cols-2">
+        <div class="card p-5">
+            <h3 class="card-title mb-4">Insurance company (M/S)</h3>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div class="sm:col-span-2">
+                    <label class="label" for="ins">Company name *</label>
+                    <input id="ins" list="insurers" class="input" wire:model.blur="insurer_name" placeholder="e.g. CRDB Insurance">
+                    <datalist id="insurers">@foreach ($insurers as $n) <option value="{{ $n }}"> @endforeach</datalist>
+                    @error('insurer_name') <p class="error">{{ $message }}</p> @enderror
+                </div>
+                <div class="sm:col-span-2"><label class="label" for="addr">Address</label><input id="addr" class="input" wire:model="insurer_address" placeholder="P.O Box 268, Dar es Salaam"></div>
+                <div><label class="label" for="itin">Insurer TIN</label><input id="itin" class="input" wire:model="insurer_tin"></div>
+                <div><label class="label" for="dt">Date *</label><input id="dt" type="date" class="input" wire:model="date">@error('date')<p class="error">{{ $message }}</p>@enderror</div>
+                <div><label class="label" for="cl">Claim number</label><input id="cl" class="input" wire:model="claim_no"></div>
+                <div><label class="label" for="po">Policy number</label><input id="po" class="input" wire:model="policy_no"></div>
+            </div>
+        </div>
+
+        <div class="card p-5">
+            <h3 class="card-title mb-4">Vehicle &amp; insured</h3>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div>
+                    <label class="label" for="reg">Registration no. *</label>
+                    <input id="reg" class="input font-mono uppercase" wire:model.blur="vehicle_reg" placeholder="T 426 EJE">
+                    @error('vehicle_reg') <p class="error">{{ $message }}</p> @enderror
+                </div>
+                <div><label class="label" for="veh">Make &amp; model</label><input id="veh" class="input" wire:model="vehicle" placeholder="Subaru Forester SJ"></div>
+                <div class="sm:col-span-2"><label class="label" for="ch">Chassis / VIN</label><input id="ch" class="input font-mono" wire:model="chassis_no"></div>
+                <div><label class="label" for="iname">Insured (car owner)</label><input id="iname" class="input" wire:model="insured_name"></div>
+                <div><label class="label" for="iph">Owner's phone</label><input id="iph" class="input" wire:model="insured_phone"></div>
+            </div>
+            <p class="mt-3 text-xs text-ink-400">Type a plate we already have in Vehicles and the car, chassis and owner fill in by themselves.</p>
+        </div>
+    </div>
+
+    <div class="card overflow-hidden">
+        <div class="card-header"><h3 class="card-title">Particulars</h3><span class="text-sm text-ink-500">Parts, panel beating, paint &amp; materials</span></div>
+        <div class="overflow-x-auto">
+            <table class="table">
+                <thead><tr><th class="w-10">#</th><th>Particulars</th><th class="w-28 text-right">Qty</th><th class="w-44 text-right">Unit price</th><th class="w-40 text-right">Amount</th><th class="w-10"></th></tr></thead>
+                <tbody>
+                @foreach ($lines as $i => $l)
+                    <tr wire:key="ln{{ $i }}-{{ count($lines) }}">
+                        <td class="text-ink-400">{{ $i + 1 }}</td>
+                        <td><input class="input" wire:model.blur="lines.{{ $i }}.description" placeholder="e.g. Front bumper complete" aria-label="Particulars, line {{ $i + 1 }}">
+                            @error('lines.'.$i.'.description') <p class="error">{{ $message }}</p> @enderror</td>
+                        <td><input type="number" step="0.01" min="0" class="input text-right" wire:model.live.debounce.400ms="lines.{{ $i }}.qty" aria-label="Quantity, line {{ $i + 1 }}"></td>
+                        <td><input type="number" step="1" min="0" class="input text-right" wire:model.live.debounce.400ms="lines.{{ $i }}.rate" aria-label="Unit price, line {{ $i + 1 }}">
+                            @error('lines.'.$i.'.rate') <p class="error">{{ $message }}</p> @enderror</td>
+                        <td class="whitespace-nowrap text-right font-semibold">{{ amount(max(0, (float) $l['qty']) * max(0, (float) $l['rate'])) }}</td>
+                        <td><button type="button" class="btn-icon text-brand-600" wire:click="removeLine({{ $i }})" title="Remove line" aria-label="Remove line {{ $i + 1 }}"><x-icon name="trash" class="h-4 w-4" /></button></td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+        @error('lines') <p class="error px-5">{{ $message }}</p> @enderror
+        <div class="border-t border-ink-100 px-5 py-3"><button type="button" class="btn-light btn-sm" wire:click="addLine"><x-icon name="plus" class="h-4 w-4" /> Add line</button></div>
+
+        <div class="grid gap-5 border-t border-ink-100 p-5 sm:grid-cols-2">
+            <div class="space-y-3">
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label class="label" for="lab">Labour charge (TZS)</label><input id="lab" type="number" step="1" min="0" class="input" wire:model.live.debounce.400ms="labour_charge"></div>
+                    <div><label class="label" for="vat">VAT %</label><input id="vat" type="number" step="0.01" min="0" max="100" class="input" wire:model.live.debounce.400ms="vat_rate"><p class="hint">0 if you don't charge VAT</p></div>
+                </div>
+                <div><label class="label" for="nt">Notes on the document</label><textarea id="nt" rows="2" class="input" wire:model="notes" placeholder="e.g. Prices valid for 14 days. Excess to be paid by the insured."></textarea></div>
+            </div>
+            <dl class="space-y-1.5 text-sm">
+                <div class="flex justify-between"><dt class="text-ink-500">Total materials</dt><dd>{{ money($totals['materials']) }}</dd></div>
+                <div class="flex justify-between"><dt class="text-ink-500">Labour charge</dt><dd>{{ money((float) $labour_charge) }}</dd></div>
+                <div class="flex justify-between"><dt class="text-ink-500">Sub total</dt><dd>{{ money($totals['subtotal']) }}</dd></div>
+                @if ($totals['vat'] > 0)<div class="flex justify-between"><dt class="text-ink-500">VAT {{ (float) $vat_rate }}%</dt><dd>{{ money($totals['vat']) }}</dd></div>@endif
+                <div class="flex justify-between border-t border-ink-100 pt-2 text-lg font-extrabold"><dt>Grand total</dt><dd>{{ money($totals['total']) }}</dd></div>
+                <p class="pt-1 text-xs italic text-ink-400">{{ \App\Support\NumberWords::shillings($totals['total']) }}</p>
+            </dl>
+        </div>
+        <div class="flex justify-end gap-2 border-t border-ink-100 bg-ink-50/60 px-5 py-4">
+            <a href="{{ route('insurance.index', ['tab' => $type]) }}" wire:navigate class="btn-light">Cancel</a>
+            <button type="submit" class="btn-primary" wire:loading.attr="disabled" wire:target="save">Save {{ $type === 'proforma' ? 'proforma' : 'tax invoice' }}</button>
+        </div>
+    </div>
+</form>

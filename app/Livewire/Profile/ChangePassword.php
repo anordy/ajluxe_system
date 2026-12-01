@@ -8,7 +8,7 @@ use Illuminate\Validation\Rules\Password;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-#[Title('Change Password')]
+#[Title('My Account')]
 class ChangePassword extends Component
 {
     public string $current_password = '';

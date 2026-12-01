@@ -8,9 +8,15 @@
                 <input wire:model="s.business_name" class="input">
                 @error('s.business_name') <p class="error">{{ $message }}</p> @enderror
             </div>
-            <div>
-                <label class="label">Phone</label>
-                <input wire:model="s.phone" class="input" placeholder="+255 7xx xxx xxx">
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="label">Phone</label>
+                    <input wire:model="s.phone" class="input" placeholder="0716 121 689">
+                </div>
+                <div>
+                    <label class="label">Second phone <span class="font-normal normal-case text-ink-400">(optional)</span></label>
+                    <input wire:model="s.phone2" class="input" placeholder="0754 711 117">
+                </div>
             </div>
             <div class="sm:col-span-2">
                 <label class="label">Business description (tagline)</label>
@@ -40,7 +46,7 @@
                 @error('s.email') <p class="error">{{ $message }}</p> @enderror
             </div>
             <div class="grid grid-cols-2 gap-3">
-                <div><label class="label">TIN</label><input wire:model="s.tin" class="input"></div>
+                <div><label class="label">TIN <span class="font-normal normal-case text-ink-400">(printed on invoices)</span></label><input wire:model="s.tin" class="input" placeholder="141-737-392"></div>
                 <div><label class="label">VRN</label><input wire:model="s.vrn" class="input"></div>
             </div>
         </div>
@@ -57,6 +63,51 @@
                 @if (setting('logo_path'))
                     <button type="button" class="btn-danger btn-sm" wire:click="removeLogo" wire:confirm="Remove the uploaded logo?">Remove uploaded logo</button>
                 @endif
+            </div>
+        </div>
+    </div>
+
+    {{-- stamp & signature --}}
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Stamp &amp; Signature</h2><span class="text-xs text-ink-400">Put on printed tax invoices and insurance documents</span></div>
+        <div class="card-body grid gap-6 lg:grid-cols-[1fr_auto]">
+            <div class="space-y-4">
+                <div class="max-w-xs">
+                    <label class="label" for="stp">Stamp printed documents</label>
+                    <select id="stp" wire:model="s.stamp_on_print" class="input">
+                        <option value="1">Yes, automatically</option>
+                        <option value="0">No, I stamp by hand</option>
+                    </select>
+                </div>
+                <div class="grid gap-3 sm:grid-cols-3">
+                    <div><label class="label">Stamp: top text</label><input wire:model.live.debounce.500ms="s.stamp_top" class="input" placeholder="{{ mb_strtoupper(setting('business_name')) }}"></div>
+                    <div><label class="label">Stamp: middle</label><input wire:model.live.debounce.500ms="s.stamp_middle" class="input" placeholder="P.O. Box 14113"></div>
+                    <div><label class="label">Stamp: bottom text</label><input wire:model.live.debounce.500ms="s.stamp_bottom" class="input" placeholder="KIJITONYAMA, DAR ES SALAAM"></div>
+                </div>
+                <p class="hint">The date in the middle of the stamp is always the day you print, in red, like your dater stamp.</p>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="space-y-2">
+                        <label class="label">Company signature <span class="font-normal normal-case text-ink-400">(used when the person printing has not uploaded their own)</span></label>
+                        <x-photo-input model="signatureData" :current="setting('signature_path') ? asset('storage/'.setting('signature_path')) : null" :max="900" format="image/png" reset="logo-saved" size="h-20 w-48 p-2" />
+                        <p class="hint">Sign on clean white paper with a blue or black pen and take a photo. The white is removed for you.</p>
+                        @error('signatureData') <p class="error">{{ $message }}</p> @enderror
+                        @if (setting('signature_path')) <button type="button" class="btn-danger btn-sm" wire:click="removeImage('signature_path')">Remove signature</button> @endif
+                    </div>
+                    <div class="space-y-2">
+                        <label class="label">Use my own stamp picture instead <span class="font-normal normal-case text-ink-400">(optional)</span></label>
+                        <x-photo-input model="stampData" :current="setting('stamp_path') ? asset('storage/'.setting('stamp_path')) : null" :max="900" format="image/png" reset="logo-saved" size="h-20 w-20 p-1" />
+                        <p class="hint">A picture keeps the date it was stamped with. Leave empty to use the drawn stamp with today's date.</p>
+                        @error('stampData') <p class="error">{{ $message }}</p> @enderror
+                        @if (setting('stamp_path')) <button type="button" class="btn-danger btn-sm" wire:click="removeImage('stamp_path')">Remove stamp picture</button> @endif
+                    </div>
+                </div>
+            </div>
+            <div class="flex flex-col items-center gap-2 rounded-xl bg-ink-50 p-4">
+                <p class="text-xs font-semibold uppercase tracking-wider text-ink-400">Preview</p>
+                @php \App\Support\Settings::preview(['stamp_top' => $s['stamp_top'], 'stamp_middle' => $s['stamp_middle'], 'stamp_bottom' => $s['stamp_bottom']]); @endphp
+                <x-print.stamp size="150px" />
+                @php \App\Support\Settings::preview(null); @endphp
+                @if (setting('signature_path')) <img src="{{ asset('storage/'.setting('signature_path')) }}" alt="Signature" class="h-14 w-auto"> @endif
             </div>
         </div>
     </div>

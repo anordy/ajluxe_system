@@ -17,11 +17,16 @@ class Edit extends Component
     /** new logo as a data URL (prepared in the browser, sent with Save) */
     public ?string $logoData = null;
 
+    /** signature / stamp pictures picked in the form */
+    public ?string $signatureData = null;
+    public ?string $stampData = null;
+
     private const FIELDS = [
-        'business_name', 'business_tagline', 'address', 'phone', 'whatsapp', 'opening_hours', 'email', 'tin', 'vrn', 'ga_measurement_id',
+        'business_name', 'business_tagline', 'address', 'phone', 'phone2', 'whatsapp', 'opening_hours', 'email', 'tin', 'vrn', 'ga_measurement_id',
         'currency', 'default_tax_rate', 'payment_details', 'invoice_footer', 'print_size',
         'prefix_job_card', 'prefix_invoice', 'prefix_receipt', 'prefix_po',
         'prefix_supplier_payment', 'prefix_credit_note', 'prefix_debit_note',
+        'stamp_on_print', 'stamp_top', 'stamp_middle', 'stamp_bottom', 'signer_name',
     ];
 
     public function mount(): void
@@ -41,6 +46,12 @@ class Edit extends Component
             's.business_tagline' => 'nullable|string|max:255',
             's.address'          => 'nullable|string|max:255',
             's.phone'            => 'nullable|string|max:80',
+            's.phone2'           => 'nullable|string|max:80',
+            's.stamp_on_print'   => 'in:0,1',
+            's.stamp_top'        => 'nullable|string|max:40',
+            's.stamp_middle'     => 'nullable|string|max:30',
+            's.stamp_bottom'     => 'nullable|string|max:40',
+            's.signer_name'      => 'nullable|string|max:80',
             's.whatsapp'         => 'nullable|string|max:20',
             's.opening_hours'    => 'nullable|string|max:120',
             's.ga_measurement_id' => ['nullable', 'regex:/^\s*(G|GTM)-[A-Z0-9]{4,16}\s*$/i'],
@@ -75,6 +86,25 @@ class Edit extends Component
             $this->dispatch('logo-saved');
         }
 
+        foreach (['signatureData' => 'signature_path', 'stampData' => 'stamp_path'] as $prop => $key) {
+            if (! $this->$prop) {
+                continue;
+            }
+            try {
+                $path = \App\Support\ImageData::inkOnly(\App\Support\ImageData::store($this->$prop, 'branding'));
+            } catch (\InvalidArgumentException $e) {
+                $this->addError($prop, $e->getMessage());
+
+                return;
+            }
+            if ($old = Settings::get($key)) {
+                Storage::disk('public')->delete($old);
+            }
+            $values[$key] = $path;
+            $this->$prop = null;
+            $this->dispatch('logo-saved');
+        }
+
         Settings::set($values);
         Audit::log('Settings', 'UPDATE', null, 'Business settings saved');
         $this->dispatch('toast', message: 'Settings saved.', type: 'success');
@@ -87,6 +117,16 @@ class Edit extends Component
         }
         Settings::set(['logo_path' => '']);
         $this->dispatch('toast', message: 'Logo removed — the default AJ LUXE AUTO logo will be used.', type: 'success');
+    }
+
+    public function removeImage(string $key): void
+    {
+        abort_unless(in_array($key, ['signature_path', 'stamp_path'], true), 404);
+        if ($path = Settings::get($key)) {
+            Storage::disk('public')->delete($path);
+        }
+        Settings::set([$key => '']);
+        $this->dispatch('toast', message: $key === 'stamp_path' ? 'Stamp picture removed: the drawn stamp is used again.' : 'Signature removed.', type: 'success');
     }
 
     public function render()

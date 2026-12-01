@@ -29,4 +29,7 @@
             <button type="submit" class="btn-primary" wire:loading.attr="disabled">Save Password</button>
         </div>
     </form>
+    @unless (auth()->user()->must_change_password)
+        <livewire:profile.signature />
+    @endunless
 </div>

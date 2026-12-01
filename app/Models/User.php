@@ -29,7 +29,7 @@ class User extends Authenticatable
 
     protected $fillable = [
         'name', 'username', 'email', 'phone', 'role', 'is_active',
-        'must_change_password', 'last_login_at', 'password',
+        'must_change_password', 'last_login_at', 'password', 'signature_path',
     ];
 
     protected $hidden = ['password', 'remember_token'];

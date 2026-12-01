@@ -1,0 +1,191 @@
+<?php
+
+namespace App\Livewire\Insurance;
+
+use App\Models\InsuranceDocument as Doc;
+use App\Models\Vehicle;
+use App\Support\Audit;
+use App\Support\Numbering;
+use Illuminate\Support\Facades\DB;
+use Livewire\Component;
+
+/** Create or edit an insurance proforma / tax invoice. ?type=invoice for a direct tax invoice, ?from=ID to invoice a proforma. */
+class Form extends Component
+{
+    public ?Doc $doc = null;
+
+    public string $type = Doc::PROFORMA;
+    public ?int $proformaId = null;
+
+    public string $date = '';
+    public string $insurer_name = '';
+    public string $insurer_address = '';
+    public string $insurer_tin = '';
+    public string $claim_no = '';
+    public string $policy_no = '';
+    public string $insured_name = '';
+    public string $insured_phone = '';
+    public string $vehicle_reg = '';
+    public string $vehicle = '';
+    public string $chassis_no = '';
+    public string $labour_charge = '0';
+    public string $vat_rate = '0';
+    public string $notes = '';
+
+    /** [['description', 'qty', 'rate'], ...] */
+    public array $lines = [];
+
+    public function mount(?Doc $insurance = null): void
+    {
+        if ($insurance?->exists) {
+            abort_if($insurance->status === 'cancelled' || $insurance->status === 'invoiced' || $insurance->status === 'paid', 403, 'This document can no longer be changed.');
+            $this->doc = $insurance;
+            $this->fillFrom($insurance);
+            $this->type = $insurance->type;
+            $this->proformaId = $insurance->proforma_id;
+            $this->date = $insurance->date->toDateString();
+
+            return;
+        }
+
+        $this->date = now()->toDateString();
+        $this->vat_rate = rtrim(rtrim(number_format((float) setting('default_tax_rate', 0), 2, '.', ''), '0'), '.') ?: '0';
+        $this->type = request()->query('type') === Doc::INVOICE ? Doc::INVOICE : Doc::PROFORMA;
+        if ($from = Doc::where('type', Doc::PROFORMA)->whereNotIn('status', ['cancelled', 'invoiced', 'rejected'])->find((int) request()->query('from'))) {
+            $this->type = Doc::INVOICE;
+            $this->proformaId = $from->id;
+            $this->fillFrom($from);
+        }
+        if (! $this->lines) {
+            $this->lines = [['description' => '', 'qty' => '1', 'rate' => '']];
+        }
+    }
+
+    private function fillFrom(Doc $d): void
+    {
+        foreach (['insurer_name', 'insurer_address', 'insurer_tin', 'claim_no', 'policy_no', 'insured_name', 'insured_phone', 'vehicle_reg', 'vehicle', 'chassis_no', 'notes'] as $f) {
+            $this->$f = (string) $d->$f;
+        }
+        $num = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.') ?: '0';
+        $this->labour_charge = $num($d->labour_charge);
+        $this->vat_rate = $num($d->vat_rate);
+        $this->lines = $d->items->map(fn ($i) => ['description' => $i->description, 'qty' => $num($i->qty), 'rate' => $num($i->rate)])->all();
+    }
+
+    public function addLine(): void
+    {
+        $this->lines[] = ['description' => '', 'qty' => '1', 'rate' => ''];
+    }
+
+    public function removeLine(int $i): void
+    {
+        unset($this->lines[$i]);
+        $this->lines = array_values($this->lines) ?: [['description' => '', 'qty' => '1', 'rate' => '']];
+    }
+
+    /** Picking an insurer we used before fills its address and TIN. */
+    public function updatedInsurerName(): void
+    {
+        $last = Doc::where('insurer_name', trim($this->insurer_name))->latest('id')->first();
+        if ($last) {
+            $this->insurer_address = $this->insurer_address ?: (string) $last->insurer_address;
+            $this->insurer_tin = $this->insurer_tin ?: (string) $last->insurer_tin;
+        }
+    }
+
+    /** A plate we know fills the car, chassis and owner. */
+    public function updatedVehicleReg(): void
+    {
+        $reg = strtoupper(preg_replace('/\s+/', ' ', trim($this->vehicle_reg)));
+        $this->vehicle_reg = $reg;
+        $v = Vehicle::with('customer')->whereRaw("REPLACE(UPPER(reg_no), ' ', '') = ?", [str_replace(' ', '', $reg)])->first();
+        if ($v) {
+            $this->vehicle = $this->vehicle ?: trim($v->make.' '.$v->model.($v->year ? ' ('.$v->year.')' : ''));
+            $this->chassis_no = $this->chassis_no ?: (string) $v->vin;
+            $this->insured_name = $this->insured_name ?: (string) $v->customer?->name;
+            $this->insured_phone = $this->insured_phone ?: (string) $v->customer?->phone;
+        }
+    }
+
+    public function save()
+    {
+        $this->lines = array_values(array_filter($this->lines, fn ($l) => trim($l['description'] ?? '') !== '' || (float) ($l['rate'] ?? 0) > 0));
+        $this->validate([
+            'date'               => 'required|date',
+            'insurer_name'       => 'required|string|max:255',
+            'insurer_address'    => 'nullable|string|max:300',
+            'insurer_tin'        => 'nullable|string|max:40',
+            'claim_no'           => 'nullable|string|max:60',
+            'policy_no'          => 'nullable|string|max:60',
+            'insured_name'       => 'nullable|string|max:255',
+            'insured_phone'      => 'nullable|string|max:40',
+            'vehicle_reg'        => 'required|string|max:20',
+            'vehicle'            => 'nullable|string|max:100',
+            'chassis_no'         => 'nullable|string|max:60',
+            'labour_charge'      => 'nullable|numeric|min:0',
+            'vat_rate'           => 'nullable|numeric|min:0|max:100',
+            'notes'              => 'nullable|string|max:1000',
+            'lines'              => 'required|array|min:1',
+            'lines.*.description' => 'required|string|max:255',
+            'lines.*.qty'        => 'required|numeric|min:0.01',
+            'lines.*.rate'       => 'required|numeric|min:0',
+        ], ['lines.required' => 'Add at least one item.'], [
+            'insurer_name' => 'insurance company', 'vehicle_reg' => 'registration number',
+            'lines.*.description' => 'particulars', 'lines.*.qty' => 'quantity', 'lines.*.rate' => 'price',
+        ]);
+
+        $t = Doc::totals($this->lines, (float) $this->labour_charge, (float) $this->vat_rate);
+        $data = [
+            'date' => $this->date, 'insurer_name' => trim($this->insurer_name), 'insurer_address' => trim($this->insurer_address) ?: null,
+            'insurer_tin' => trim($this->insurer_tin) ?: null, 'claim_no' => trim($this->claim_no) ?: null, 'policy_no' => trim($this->policy_no) ?: null,
+            'insured_name' => trim($this->insured_name) ?: null, 'insured_phone' => trim($this->insured_phone) ?: null,
+            'vehicle_reg' => strtoupper(trim($this->vehicle_reg)), 'vehicle' => trim($this->vehicle) ?: null, 'chassis_no' => trim($this->chassis_no) ?: null,
+            'materials_total' => $t['materials'], 'labour_charge' => max(0, (float) $this->labour_charge), 'vat_rate' => (float) $this->vat_rate,
+            'vat_amount' => $t['vat'], 'grand_total' => $t['total'], 'notes' => trim($this->notes) ?: null,
+        ];
+
+        $doc = DB::transaction(function () use ($data) {
+            if ($this->doc) {
+                $doc = $this->doc;
+                if (! $doc->isProforma() && (float) $doc->paid_amount > $data['grand_total']) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['lines' => 'The total cannot be less than what the insurer already paid ('.money($doc->paid_amount).').']);
+                }
+                $doc->update($data + (! $doc->isProforma() ? ['status' => (float) $doc->paid_amount > 0 ? 'part_paid' : 'unpaid'] : []));
+                $doc->items()->delete();
+                Audit::log('Insurance', 'EDIT', $doc->number, money($data['grand_total']));
+            } else {
+                $isProforma = $this->type === Doc::PROFORMA;
+                $doc = Doc::create($data + [
+                    'type' => $this->type, 'number' => Numbering::next($isProforma ? 'insurance_proforma' : 'insurance_invoice'),
+                    'status' => $isProforma ? 'draft' : 'unpaid', 'proforma_id' => $this->proformaId, 'created_by' => auth()->id(),
+                ]);
+                if ($this->proformaId) {
+                    Doc::whereKey($this->proformaId)->update(['status' => 'invoiced']);
+                }
+                Audit::log('Insurance', 'CREATE', $doc->number, $data['insurer_name'].' · '.$data['vehicle_reg'].' · '.money($data['grand_total']));
+            }
+            foreach ($this->lines as $i => $l) {
+                $doc->items()->create(['position' => $i, 'description' => trim($l['description']), 'qty' => (float) $l['qty'],
+                    'rate' => (float) $l['rate'], 'amount' => round((float) $l['qty'] * (float) $l['rate'], 2)]);
+            }
+
+            return $doc;
+        });
+
+        session()->flash('toast', ['message' => $doc->number.' saved.', 'type' => 'success']);
+
+        return $this->redirect(route('insurance.index', ['tab' => $doc->type, 'printed' => $doc->id]), navigate: true);
+    }
+
+    public function render()
+    {
+        $t = Doc::totals($this->lines, (float) $this->labour_charge, (float) $this->vat_rate);
+        $title = ($this->doc ? 'Edit ' : 'New ').($this->type === Doc::PROFORMA ? 'proforma invoice' : 'tax invoice');
+
+        return view('livewire.insurance.form', [
+            'totals'   => $t,
+            'insurers' => Doc::query()->select('insurer_name')->distinct()->orderBy('insurer_name')->limit(100)->pluck('insurer_name'),
+            'from'     => $this->proformaId ? Doc::find($this->proformaId) : null,
+        ])->title(ucfirst($title));
+    }
+}
