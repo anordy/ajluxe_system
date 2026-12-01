@@ -309,6 +309,40 @@ class Show extends Component
         });
     }
 
+    // ------------------------------------------------------------ change a payment (admin / manager)
+
+    public ?int $editPaymentId = null;
+    public string $editPaymentAmount = '';
+    public string $editPaymentReason = '';
+
+    public function startEditPayment(int $id): void
+    {
+        abort_unless(\App\Services\JobCardManager::canEditPayments(), 403);
+        $p = \App\Models\Payment::where(fn ($q) => $q->where('job_card_id', $this->job->id)->when($this->job->invoice, fn ($q) => $q->orWhere('invoice_id', $this->job->invoice->id)))->whereKey($id)->firstOrFail();
+        $this->editPaymentId = $p->id;
+        $this->editPaymentAmount = (string) (float) $p->amount;
+        $this->editPaymentReason = '';
+        $this->resetErrorBag();
+    }
+
+    public function saveEditPayment(\App\Services\JobCardManager $m): void
+    {
+        abort_unless(\App\Services\JobCardManager::canEditPayments(), 403);
+        $this->validate(['editPaymentAmount' => 'required|numeric|min:1', 'editPaymentReason' => 'required|string|max:200'],
+            [], ['editPaymentAmount' => 'amount', 'editPaymentReason' => 'reason']);
+        $p = \App\Models\Payment::where(fn ($q) => $q->where('job_card_id', $this->job->id)->when($this->job->invoice, fn ($q) => $q->orWhere('invoice_id', $this->job->invoice->id)))->whereKey($this->editPaymentId)->firstOrFail();
+        try {
+            $m->editPayment($p, (float) $this->editPaymentAmount, $this->editPaymentReason);
+        } catch (\App\Exceptions\BusinessRuleException $e) {
+            $this->addError('editPaymentAmount', $e->getMessage());
+
+            return;
+        }
+        $this->editPaymentId = null;
+        $this->refreshJob();
+        $this->dispatch('toast', message: "Payment {$p->number} changed to ".money($p->amount).'.', type: 'success');
+    }
+
     #[On('payment-saved')]
     public function paymentSaved(): void
     {

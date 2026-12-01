@@ -251,8 +251,7 @@ class JobCardTest extends TestCase
         }
         $this->as(User::ADMIN);
 
-        // overpaying is refused; paying the balance settles the invoice
-        try { $this->m->recordPayment(null, $inv, 300000, 'Cash'); $this->fail('Overpayment accepted'); } catch (BusinessRuleException) {}
+        // paying the balance settles the invoice (paying more is allowed: see PaymentEditTest)
 
         Livewire::test(RecordForm::class)
             ->call('open', invoiceId: $inv->id)

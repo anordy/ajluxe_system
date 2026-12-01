@@ -11,6 +11,7 @@ use App\Models\JobStatusHistory;
 use App\Models\Part;
 use App\Models\Payment;
 use App\Models\Service;
+use App\Models\User;
 use App\Models\StockMovement;
 use App\Support\Audit;
 use App\Support\Numbering;
@@ -176,18 +177,13 @@ class JobCardManager
 
     /**
      * A job card edited after its invoice was made: the invoice follows it (lines and totals).
-     * The new total may not drop below what the customer already paid; undo a payment first.
+     * The new total may drop below what was already paid: the invoice then shows as overpaid.
      */
     private function syncInvoice(JobCard $job): void
     {
         $invoice = $job->invoice()->lockForUpdate()->first();
         if (! $invoice) {
             return;
-        }
-        $paid = round((float) $invoice->payments()->sum('amount'), 2);
-        if ((float) $job->grand_total + 0.009 < $paid) {
-            throw new BusinessRuleException('The customer already paid '.money($paid).' on invoice '.$invoice->number
-                .', more than the new total '.money($job->grand_total).'. Undo the payment first, then change the job card.');
         }
         $before = (float) $invoice->grand_total;
         $invoice->items()->delete();
@@ -329,9 +325,7 @@ class JobCardManager
             if ($invoice->status === Invoice::CANCELLED) {
                 throw new BusinessRuleException('This invoice is cancelled.');
             }
-            if ($amount > (float) $invoice->balance + 0.01) {
-                throw new BusinessRuleException('The amount is more than the balance due ('.money($invoice->balance).').');
-            }
+            // paying more than the balance is allowed (the invoice shows it as overpaid)
             $job ??= $invoice->jobCard;
         }
 
@@ -395,6 +389,53 @@ class JobCardManager
             Audit::log('Payments', 'REVERSE', $payment->number, money($payment->amount).' undone'.($invoice ? ' on '.$invoice->number : '').'. Reason: '.$reason);
 
             return $undo;
+        });
+    }
+
+    /** Only the admin and managers may change the amount of a payment already recorded. */
+    public static function canEditPayments(): bool
+    {
+        return (bool) auth()->user()?->hasRole(User::ADMIN, User::MANAGER);
+    }
+
+    /**
+     * Change the amount of a payment recorded wrongly, e.g. marked fully paid when only an advance came in.
+     * The amount can go down or up (more than the total is allowed). The change and the reason are kept.
+     */
+    public function editPayment(Payment $payment, float $amount, string $reason): Payment
+    {
+        if (! self::canEditPayments()) {
+            throw new BusinessRuleException('Only the admin or a manager can change a payment.');
+        }
+        $amount = round($amount, 2);
+        $reason = trim($reason);
+        if ($amount <= 0) {
+            throw new BusinessRuleException('Enter an amount greater than 0. To remove the whole payment, undo it instead.');
+        }
+        if ($reason === '') {
+            throw new BusinessRuleException('Say why the amount is being changed.');
+        }
+        if ((float) $payment->amount <= 0 || $payment->reverses_id || $payment->reversal()->exists()) {
+            throw new BusinessRuleException('This payment was undone or is an undo, so it cannot be changed.');
+        }
+        if ($payment->invoice?->status === Invoice::CANCELLED) {
+            throw new BusinessRuleException('This invoice is cancelled, so its payments cannot be changed.');
+        }
+        $before = (float) $payment->amount;
+        if (abs($before - $amount) < 0.009) {
+            return $payment;
+        }
+
+        return DB::transaction(function () use ($payment, $amount, $reason, $before) {
+            $payment->update([
+                'amount' => $amount,
+                'note'   => trim(($payment->note ? $payment->note.' · ' : '').'changed from '.money($before).': '.$reason),
+            ]);
+            $payment->invoice?->refreshPaid();
+            Audit::log('Payments', 'EDIT', $payment->number, money($before).' → '.money($amount)
+                .($payment->invoice ? ' on '.$payment->invoice->number : ' advance on '.$payment->jobCard?->number).'. Reason: '.$reason);
+
+            return $payment;
         });
     }
 

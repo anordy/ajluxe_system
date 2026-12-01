@@ -33,7 +33,7 @@ class RecordForm extends Component
         $this->invoiceId = $invoiceId;
         $this->jobCardId = $invoiceId ? null : $jobCardId;
         $invoice = $this->invoice();
-        $this->amount = $invoice ? (string) (float) $invoice->balance : '';
+        $this->amount = $invoice && (float) $invoice->balance > 0 ? (string) (float) $invoice->balance : '';
         $this->mode = 'Cash';
         $this->reference = '';
         $this->note = '';

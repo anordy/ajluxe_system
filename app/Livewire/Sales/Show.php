@@ -40,6 +40,40 @@ class Show extends Component
         $this->dispatch('toast', message: "Payment {$payment->number} undone. The sale is now ".strtolower(\App\Models\Invoice::STATUS_LABELS[$this->invoice->status] ?? $this->invoice->status).'.', type: 'success');
     }
 
+    // ------------------------------------------------------------ change a payment (admin / manager)
+
+    public ?int $editPaymentId = null;
+    public string $editPaymentAmount = '';
+    public string $editPaymentReason = '';
+
+    public function startEditPayment(int $id): void
+    {
+        abort_unless(\App\Services\JobCardManager::canEditPayments(), 403);
+        $p = $this->invoice->payments()->whereKey($id)->firstOrFail();
+        $this->editPaymentId = $p->id;
+        $this->editPaymentAmount = (string) (float) $p->amount;
+        $this->editPaymentReason = '';
+        $this->resetErrorBag();
+    }
+
+    public function saveEditPayment(\App\Services\JobCardManager $m): void
+    {
+        abort_unless(\App\Services\JobCardManager::canEditPayments(), 403);
+        $this->validate(['editPaymentAmount' => 'required|numeric|min:1', 'editPaymentReason' => 'required|string|max:200'],
+            [], ['editPaymentAmount' => 'amount', 'editPaymentReason' => 'reason']);
+        $p = $this->invoice->payments()->whereKey($this->editPaymentId)->firstOrFail();
+        try {
+            $m->editPayment($p, (float) $this->editPaymentAmount, $this->editPaymentReason);
+        } catch (\App\Exceptions\BusinessRuleException $e) {
+            $this->addError('editPaymentAmount', $e->getMessage());
+
+            return;
+        }
+        $this->editPaymentId = null;
+        $this->invoice->refresh();
+        $this->dispatch('toast', message: "Payment {$p->number} changed to ".money($p->amount).'.', type: 'success');
+    }
+
     // ------------------------------------------------------------ edit items
 
     public bool $editing = false;
@@ -210,6 +244,7 @@ class Show extends Component
             'order'    => Order::where('invoice_id', $inv->id)->first(),
             'returned' => $returned,
             'canManage'=> auth()->user()->allows('sales.manage'),
+            'canEditPayments' => \App\Services\JobCardManager::canEditPayments(),
             'canReturn'=> auth()->user()->allows('returns'),
             'canPay'   => auth()->user()->allows('sales.view'),
         ])->title(($inv->isCounter() ? 'Sale ' : 'Invoice ').$inv->number);

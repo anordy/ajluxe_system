@@ -4,6 +4,7 @@
     $closed = $job->isClosed();
     $hasItems = $job->items->isNotEmpty();
     $balanceDue = $invoice ? (float) $invoice->balance : max(0, (float) $job->grand_total - $paid);
+    $canEditPay = \App\Services\JobCardManager::canEditPayments();
 @endphp
 <div class="space-y-6">
     <a href="{{ route('job-cards.index') }}" wire:navigate class="inline-flex items-center gap-1 text-sm font-semibold text-ink-500 hover:text-ink-900">← Job cards</a>
@@ -158,7 +159,11 @@
                         @if ((float) $job->tax_amount) <div class="flex justify-between"><dt class="text-ink-500">Tax ({{ (float) $job->tax_rate }}%)</dt><dd class="font-medium">{{ money($job->tax_amount) }}</dd></div> @endif
                         <div class="flex justify-between border-t border-ink-200 pt-2 text-base"><dt class="font-bold">Grand total</dt><dd class="font-extrabold">{{ money($job->grand_total) }}</dd></div>
                         <div class="flex justify-between"><dt class="text-ink-500">Paid</dt><dd class="font-medium">{{ money($paid) }}</dd></div>
-                        <div class="flex justify-between"><dt class="font-semibold">Balance due</dt><dd class="font-extrabold {{ $balanceDue > 0 ? 'text-brand-600' : 'text-emerald-700' }}">{{ money($balanceDue) }}</dd></div>
+                        @if ($balanceDue < -0.009)
+                            <div class="flex justify-between"><dt class="font-semibold">Overpaid</dt><dd class="font-extrabold text-amber-700">{{ money(-$balanceDue) }}</dd></div>
+                        @else
+                            <div class="flex justify-between"><dt class="font-semibold">Balance due</dt><dd class="font-extrabold {{ $balanceDue > 0 ? 'text-brand-600' : 'text-emerald-700' }}">{{ money($balanceDue) }}</dd></div>
+                        @endif
                     </dl>
                 </div>
 
@@ -174,9 +179,7 @@
                         @else
                             <span class="mr-auto text-sm">Invoice <span class="font-mono font-bold">{{ $invoice->number }}</span>
                                 <span class="{{ \App\Models\Invoice::STATUS_BADGES[$invoice->status] }} ml-1">{{ \App\Models\Invoice::STATUS_LABELS[$invoice->status] }}</span></span>
-                            @if ((float) $invoice->balance > 0)
-                                <button class="btn-primary" wire:click="$dispatch('open-payment-form', { invoiceId: {{ $invoice->id }} })">Record Payment</button>
-                            @endif
+                            <button class="{{ (float) $invoice->balance > 0 ? 'btn-primary' : 'btn-light' }}" wire:click="$dispatch('open-payment-form', { invoiceId: {{ $invoice->id }} })">Record Payment</button>
                         @endif
                     </div>
                 @endif
@@ -223,12 +226,31 @@
                     <div class="card-header"><h3 class="card-title">Payments</h3></div>
                     <ul class="divide-y divide-ink-100 text-sm">
                         @forelse ($job->payments as $p)
-                            <li class="flex items-center justify-between gap-3 px-5 py-3" wire:key="p{{ $p->id }}">
+                            <li class="px-5 py-3" wire:key="p{{ $p->id }}">
+                                <div class="flex items-center justify-between gap-3">
                                 <div>
-                                    <p class="font-semibold text-ink-900">{{ money($p->amount) }} <span class="font-normal text-ink-500">· {{ $p->mode }}</span></p>
+                                    <p class="font-semibold {{ (float) $p->amount < 0 ? 'text-brand-600' : 'text-ink-900' }}">{{ money($p->amount) }} <span class="font-normal text-ink-500">· {{ $p->mode }}</span></p>
                                     <p class="text-xs text-ink-400"><span class="font-mono">{{ $p->number }}</span> · {{ $p->date->format('d M Y') }} {{ $p->reference ? '· '.$p->reference : '' }} {{ $p->note === 'Advance' ? '· advance' : '' }}</p>
+                                    @if ($p->note && str_contains($p->note, 'changed from')) <p class="text-xs text-amber-700">{{ \Illuminate\Support\Str::after($p->note, 'Advance · ') }}</p> @endif
                                 </div>
-                                <a href="{{ route('print.receipt', $p) }}" target="_blank" class="btn-icon" title="Print receipt"><x-icon name="printer" class="h-4 w-4" /></a>
+                                <span class="flex items-center gap-1">
+                                    @if ($canEditPay && (float) $p->amount > 0 && ! $p->reverses_id && ! $p->reversal && ($p->invoice?->status ?? '') !== 'cancelled')<button type="button" class="btn-icon" wire:click="startEditPayment({{ $p->id }})" title="Change amount" aria-label="Change amount of {{ $p->number }}"><x-icon name="pencil" class="h-4 w-4" /></button>@endif
+                                    <a href="{{ route('print.receipt', $p) }}" target="_blank" class="btn-icon" title="Print receipt"><x-icon name="printer" class="h-4 w-4" /></a>
+                                </span>
+                                </div>
+                                @if ($canEditPay && $editPaymentId === $p->id)
+                                    <form wire:submit="saveEditPayment" class="mt-3 space-y-2 rounded-lg bg-amber-50 p-3">
+                                        <p class="text-xs text-amber-900">Change what was actually received. The old amount and the reason are kept on record.</p>
+                                        <div><label class="label" for="epa{{ $p->id }}">Amount received</label><input id="epa{{ $p->id }}" type="number" step="any" min="1" class="input" wire:model="editPaymentAmount"></div>
+                                        <input type="text" class="input" wire:model="editPaymentReason" placeholder="Why? e.g. only an advance was paid" maxlength="200" aria-label="Reason">
+                                        @error('editPaymentAmount') <p class="error">{{ $message }}</p> @enderror
+                                        @error('editPaymentReason') <p class="error">{{ $message }}</p> @enderror
+                                        <div class="flex justify-end gap-2">
+                                            <button type="button" class="btn-light btn-sm" wire:click="$set('editPaymentId', null)">Keep as is</button>
+                                            <button type="submit" class="btn-primary btn-sm" wire:loading.attr="disabled" wire:target="saveEditPayment">Save amount</button>
+                                        </div>
+                                    </form>
+                                @endif
                             </li>
                         @empty
                             <li class="px-5 py-6 text-center text-ink-400">No payments yet.</li>

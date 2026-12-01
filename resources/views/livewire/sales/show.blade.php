@@ -17,7 +17,7 @@
             <p class="mt-1 text-sm text-ink-500">{{ $inv->date?->format('l, d M Y') }} · sold by {{ $inv->creator?->name ?? '—' }} · @if ($inv->created_at) recorded {{ $inv->created_at->format('d M Y, H:i') }} @endif</p>
         </div>
         <div class="flex flex-wrap gap-2">
-            @if ($canPay && (float) $inv->balance > 0 && ! $cancelled)
+            @if ($canPay && ((float) $inv->balance > 0 || $inv->job_card_id) && ! $cancelled)
                 <button class="btn-primary btn-sm" wire:click="$dispatch('open-payment-form', { invoiceId: {{ $inv->id }} })"><x-icon name="money" class="h-4 w-4" /> Record payment</button>
             @endif
             @if ($counter) <a href="{{ route('print.thermal', $inv) }}" target="_blank" class="btn-dark btn-sm"><x-icon name="printer" class="h-4 w-4" /> Receipt (80mm)</a> @endif
@@ -157,7 +157,11 @@
                 <div class="flex justify-between border-t border-ink-100 pt-2 text-base font-extrabold"><dt>Total</dt><dd>{{ money($inv->grand_total) }}</dd></div>
                 @if ((float) $inv->credited) <div class="flex justify-between text-amber-700"><dt>Returned (credit)</dt><dd>− {{ money($inv->credited) }}</dd></div> @endif
                 <div class="flex justify-between"><dt class="text-ink-500">Paid</dt><dd class="font-semibold text-emerald-700">{{ money($inv->paid) }}</dd></div>
+                @if ((float) $inv->balance < -0.009 && ! $cancelled)
+                    <div class="flex justify-between"><dt class="text-ink-500">Overpaid</dt><dd class="font-bold text-amber-700">{{ money(-(float) $inv->balance) }}</dd></div>
+                @else
                 <div class="flex justify-between"><dt class="text-ink-500">Balance</dt><dd class="font-bold {{ (float) $inv->balance > 0 && ! $cancelled ? 'text-brand-600' : 'text-ink-400' }}">{{ money($inv->balance) }}</dd></div>
+                @endif
             </dl>
         </div>
         @endif
@@ -204,7 +208,7 @@
                 <div class="card-header"><h3 class="card-title">Payments</h3></div>
                 <ul class="divide-y divide-ink-100 text-sm">
                     @forelse ($inv->payments as $p)
-                        @php $undone = (bool) $p->reversal; $canUndo = $canManage && ! $cancelled && ! $undone && (float) $p->amount > 0; @endphp
+                        @php $undone = (bool) $p->reversal; $canEditPay = $canEditPayments && ! $cancelled && $inv->job_card_id; $canUndo = $canManage && ! $cancelled && ! $undone && (float) $p->amount > 0; @endphp
                         <li class="px-5 py-3" wire:key="pay{{ $p->id }}" x-data="{ undo: false }">
                             <div class="flex items-center gap-3">
                                 <div class="min-w-0 flex-1">
@@ -213,11 +217,25 @@
                                     @if ($undone) <p class="text-xs font-semibold text-amber-700">Undone by {{ $p->reversal->number }}</p> @endif
                                     @if ($p->reverses_id && $p->note) <p class="text-xs text-ink-500">{{ $p->note }}</p> @endif
                                 </div>
+                                @if ($canEditPay && (float) $p->amount > 0 && ! $p->reverses_id && ! $p->reversal && ($p->invoice?->status ?? '') !== 'cancelled')<button type="button" class="btn-icon" wire:click="startEditPayment({{ $p->id }})" title="Change amount" aria-label="Change amount of {{ $p->number }}"><x-icon name="pencil" class="h-4 w-4" /></button>@endif
                                 @if ($canUndo)
                                     <button type="button" class="btn-icon" title="Undo this payment" aria-label="Undo payment {{ $p->number }}" x-on:click="undo = ! undo"><x-icon name="return" class="h-4 w-4" /></button>
                                 @endif
                                 <a href="{{ route('print.receipt', $p) }}" target="_blank" class="btn-icon" title="Print receipt" aria-label="Print receipt {{ $p->number }}"><x-icon name="printer" class="h-4 w-4" /></a>
                             </div>
+                                @if ($canEditPay && $editPaymentId === $p->id)
+                                    <form wire:submit="saveEditPayment" class="mt-3 space-y-2 rounded-lg bg-amber-50 p-3">
+                                        <p class="text-xs text-amber-900">Change what was actually received. The old amount and the reason are kept on record.</p>
+                                        <div><label class="label" for="epa{{ $p->id }}">Amount received</label><input id="epa{{ $p->id }}" type="number" step="any" min="1" class="input" wire:model="editPaymentAmount"></div>
+                                        <input type="text" class="input" wire:model="editPaymentReason" placeholder="Why? e.g. only an advance was paid" maxlength="200" aria-label="Reason">
+                                        @error('editPaymentAmount') <p class="error">{{ $message }}</p> @enderror
+                                        @error('editPaymentReason') <p class="error">{{ $message }}</p> @enderror
+                                        <div class="flex justify-end gap-2">
+                                            <button type="button" class="btn-light btn-sm" wire:click="$set('editPaymentId', null)">Keep as is</button>
+                                            <button type="submit" class="btn-primary btn-sm" wire:loading.attr="disabled" wire:target="saveEditPayment">Save amount</button>
+                                        </div>
+                                    </form>
+                                @endif
                             @if ($canUndo)
                                 <form x-show="undo" x-cloak class="mt-3 space-y-2 rounded-lg bg-amber-50 p-3" wire:submit="undoPayment({{ $p->id }})">
                                     <p class="text-xs text-amber-900">Use this when the payment was never actually received. {{ money($p->amount) }} is taken off and the sale goes back to unpaid or part paid. The original entry stays on record.</p>

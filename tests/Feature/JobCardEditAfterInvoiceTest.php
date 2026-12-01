@@ -41,17 +41,15 @@ class JobCardEditAfterInvoiceTest extends TestCase
         $this->assertEquals(8, (float) $part->fresh()->stock_qty);
         Livewire::test(Show::class, ['jobCard' => $job->fresh()])->assertSee('You can still change it');
 
-        // a payment of 65,000, then trying to bring the total below it is refused
+        // a payment of 65,000, then the total brought below it: allowed, the invoice shows overpaid
         $m->recordPayment(null, $inv, 65000, 'Cash');
         $labour = $job->items()->where('description', 'Labour')->first();
-        try {
-            $m->updateItem($labour, ['rate' => 40000]);
-            $this->fail('should refuse a total below what was paid');
-        } catch (\App\Exceptions\BusinessRuleException $e) {
-            $this->assertStringContainsString('Undo the payment first', $e->getMessage());
-        }
-        $this->assertEquals(70000, (float) $inv->fresh()->grand_total);
-        $this->assertEquals(50000, (float) $labour->fresh()->rate);            // rolled back
+        $m->updateItem($labour, ['rate' => 40000]);
+        $inv->refresh();
+        $this->assertEquals(60000, (float) $inv->grand_total);
+        $this->assertEquals(-5000, (float) $inv->balance);
+        $this->assertSame(\App\Models\Invoice::PAID, $inv->status);
+        Livewire::test(Show::class, ['jobCard' => $job->fresh()])->assertSee('Overpaid');
 
         // staff without "edit sales" cannot change an invoiced job
         $this->actingAs(User::factory()->role(User::STAFF)->create());
