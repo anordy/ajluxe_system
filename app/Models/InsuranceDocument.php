@@ -32,8 +32,8 @@ class InsuranceDocument extends Model
 
     protected $fillable = [
         'type', 'number', 'date', 'status', 'proforma_id', 'insurer_customer_id', 'insurer_name', 'insurer_address', 'insurer_tin', 'insurer_vrn', 'claim_no', 'policy_no',
-        'insured_name', 'insured_phone', 'vehicle_reg', 'vehicle', 'chassis_no', 'materials_total', 'labour_charge', 'vat_rate',
-        'vat_amount', 'grand_total', 'paid_amount', 'paid_on', 'payment_ref', 'notes', 'created_by',
+        'insured_name', 'insured_phone', 'vehicle_reg', 'vehicle', 'chassis_no', 'materials_total', 'labour_charge', 'labour_cost', 'vat_rate',
+        'vat_amount', 'grand_total', 'cost_total', 'paid_amount', 'paid_on', 'payment_ref', 'notes', 'created_by',
     ];
 
     protected function casts(): array
@@ -41,7 +41,22 @@ class InsuranceDocument extends Model
         return [
             'date' => 'date', 'paid_on' => 'date', 'materials_total' => 'decimal:2', 'labour_charge' => 'decimal:2',
             'vat_rate' => 'decimal:2', 'vat_amount' => 'decimal:2', 'grand_total' => 'decimal:2', 'paid_amount' => 'decimal:2',
+            'labour_cost' => 'decimal:2', 'cost_total' => 'decimal:2',
         ];
+    }
+
+    /** Who may see what we paid and the profit (never printed). */
+    public static function canSeeCost(): bool
+    {
+        $u = auth()->user();
+
+        return (bool) $u && ($u->allows('dashboard.money') || $u->allows('job_cards.manage'));
+    }
+
+    /** Profit = what the insurer pays before VAT, less what we paid. */
+    public function profit(): float
+    {
+        return round((float) $this->grand_total - (float) $this->vat_amount - (float) $this->cost_total, 2);
     }
 
     public function items(): HasMany

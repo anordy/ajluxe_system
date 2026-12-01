@@ -40,7 +40,7 @@
     <div class="card overflow-hidden">
         <div class="overflow-x-auto">
             <table class="table">
-                <thead><tr><th>Number</th><th>Date</th><th>Insurer</th><th>Vehicle</th><th class="text-right">Amount</th><th>Status</th><th class="text-right"></th></tr></thead>
+                <thead><tr><th>Number</th><th>Date</th><th>Insurer</th><th>Vehicle</th><th class="text-right">Amount</th>@if ($seeCost)<th class="text-right">Profit</th>@endif<th>Status</th><th class="text-right"></th></tr></thead>
                 <tbody>
                 @forelse ($rows as $d)
                     <tr wire:key="ins{{ $d->id }}">
@@ -56,6 +56,7 @@
                             <div class="text-xs text-ink-400">{{ $d->vehicle }}@if ($d->insured_name) · {{ $d->insured_name }}@endif</div></td>
                         <td class="whitespace-nowrap text-right font-semibold">{{ money($d->grand_total) }}
                             @if (! $d->isProforma() && (float) $d->paid_amount > 0 && $d->balance() > 0)<div class="text-xs font-normal text-brand-600">owes {{ money($d->balance()) }}</div>@endif</td>
+                        @if ($seeCost)<td class="whitespace-nowrap text-right">@if ((float) $d->cost_total > 0)<span class="font-semibold {{ $d->profit() < 0 ? 'text-brand-600' : 'text-emerald-700' }}">{{ money($d->profit()) }}</span><div class="text-xs text-ink-400">cost {{ money($d->cost_total) }}</div>@else<span class="text-ink-300">—</span>@endif</td>@endif
                         <td class="whitespace-nowrap"><span class="{{ \App\Models\InsuranceDocument::BADGES[$d->status] ?? 'badge-gray' }}">{{ \App\Models\InsuranceDocument::STATUSES[$d->status] ?? $d->status }}</span>
                             @if ($d->status === 'paid' && $d->paid_on)<div class="text-xs text-ink-400">{{ $d->paid_on->format('d M Y') }}</div>@endif</td>
                         <td class="whitespace-nowrap text-right">
@@ -79,7 +80,7 @@
                         </td>
                     </tr>
                     @if ($payingId === $d->id)
-                        <tr wire:key="pay{{ $d->id }}"><td colspan="7" class="bg-emerald-50/60">
+                        <tr wire:key="pay{{ $d->id }}"><td colspan="{{ $seeCost ? 8 : 7 }}" class="bg-emerald-50/60">
                             <form wire:submit="savePay" class="flex flex-wrap items-end gap-3">
                                 <div><label class="label">Amount received</label><input type="number" step="1" class="input w-40" wire:model="payAmount">@error('payAmount')<p class="error">{{ $message }}</p>@enderror</div>
                                 <div><label class="label">Date</label><input type="date" class="input" wire:model="payDate">@error('payDate')<p class="error">{{ $message }}</p>@enderror</div>
@@ -90,7 +91,7 @@
                         </td></tr>
                     @endif
                 @empty
-                    <tr><td colspan="7" class="py-12 text-center text-ink-400">Nothing here yet. Click <b>New proforma</b> to write your first one.</td></tr>
+                    <tr><td colspan="{{ $seeCost ? 8 : 7 }}" class="py-12 text-center text-ink-400">Nothing here yet. Click <b>New proforma</b> to write your first one.</td></tr>
                 @endforelse
                 </tbody>
             </table>

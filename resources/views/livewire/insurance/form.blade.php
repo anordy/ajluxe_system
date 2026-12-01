@@ -53,7 +53,7 @@
         <div class="card-header"><h3 class="card-title">Particulars</h3><span class="text-sm text-ink-500">Parts, panel beating, paint &amp; materials</span></div>
         <div class="overflow-x-auto">
             <table class="table">
-                <thead><tr><th class="w-10">#</th><th>Particulars</th><th class="w-28 text-right">Qty</th><th class="w-44 text-right">Unit price</th><th class="w-40 text-right">Amount</th><th class="w-10"></th></tr></thead>
+                <thead><tr><th class="w-10">#</th><th>Particulars</th><th class="w-28 text-right">Qty</th><th class="w-44 text-right">Unit price</th><th class="w-40 text-right">Amount</th>@if ($seeCost)<th class="w-40 bg-amber-50 text-right text-amber-800" title="What you pay for one — never printed">My cost / unit</th>@endif<th class="w-10"></th></tr></thead>
                 <tbody>
                 @foreach ($lines as $i => $l)
                     <tr wire:key="ln{{ $i }}-{{ count($lines) }}">
@@ -64,6 +64,10 @@
                         <td><input type="number" step="1" min="0" class="input text-right" wire:model.live.debounce.400ms="lines.{{ $i }}.rate" aria-label="Unit price, line {{ $i + 1 }}">
                             @error('lines.'.$i.'.rate') <p class="error">{{ $message }}</p> @enderror</td>
                         <td class="whitespace-nowrap text-right font-semibold">{{ amount(max(0, (float) $l['qty']) * max(0, (float) $l['rate'])) }}</td>
+                        @if ($seeCost)
+                            <td class="bg-amber-50/60"><input type="number" step="1" min="0" class="input border-amber-200 text-right" wire:model.live.debounce.400ms="lines.{{ $i }}.cost" placeholder="0" aria-label="My cost per unit, line {{ $i + 1 }}">
+                                @error('lines.'.$i.'.cost') <p class="error">{{ $message }}</p> @enderror</td>
+                        @endif
                         <td><button type="button" class="btn-icon text-brand-600" wire:click="removeLine({{ $i }})" title="Remove line" aria-label="Remove line {{ $i + 1 }}"><x-icon name="trash" class="h-4 w-4" /></button></td>
                     </tr>
                 @endforeach
@@ -101,6 +105,20 @@
                 @if ($totals['vat'] > 0)<div class="flex justify-between"><dt class="text-ink-500">VAT {{ (float) $vat_rate }}%</dt><dd>{{ money($totals['vat']) }}</dd></div>@endif
                 <div class="flex justify-between border-t border-ink-100 pt-2 text-lg font-extrabold"><dt>Grand total</dt><dd>{{ money($totals['total']) }}</dd></div>
                 <p class="pt-1 text-xs italic text-ink-400">{{ \App\Support\NumberWords::shillings($totals['total']) }}</p>
+                @if ($seeCost)
+                    @php $profit = round($totals['subtotal'] - $costs, 2); @endphp
+                    <div class="mt-3 rounded-lg border border-dashed border-amber-300 bg-amber-50/70 p-3">
+                        <p class="mb-2 text-xs font-semibold text-amber-800">Only for you — not printed on the proforma or tax invoice</p>
+                        <div class="mb-2"><label class="label" for="lc">Labour I pay (panel beater, painter)</label>
+                            <input id="lc" type="number" step="1" min="0" class="input border-amber-200" wire:model.live.debounce.400ms="labour_cost">@error('labour_cost')<p class="error">{{ $message }}</p>@enderror</div>
+                        <div class="flex justify-between"><dt class="text-ink-500">Insurer pays (before VAT)</dt><dd>{{ money($totals['subtotal']) }}</dd></div>
+                        <div class="flex justify-between"><dt class="text-ink-500">My costs</dt><dd>− {{ money($costs) }}</dd></div>
+                        <div class="mt-1 flex justify-between border-t border-amber-200 pt-1.5 text-base font-extrabold {{ $profit < 0 ? 'text-brand-600' : 'text-emerald-700' }}">
+                            <dt>{{ $profit < 0 ? 'Loss' : 'Profit' }}</dt>
+                            <dd>{{ money($profit) }}@if ($totals['subtotal'] > 0)<span class="ml-1 text-xs font-semibold">({{ round($profit / $totals['subtotal'] * 100) }}%)</span>@endif</dd></div>
+                        @if ($costs == 0)<p class="hint mt-1">Type what you pay for each part in <b>My cost / unit</b>.</p>@endif
+                    </div>
+                @endif
             </dl>
         </div>
         <div class="flex justify-end gap-2 border-t border-ink-100 bg-ink-50/60 px-5 py-4">

@@ -36,10 +36,12 @@ class Form extends Component
     public string $vehicle = '';
     public string $chassis_no = '';
     public string $labour_charge = '0';
+    /** what we pay the panel beater / painter (never printed) */
+    public string $labour_cost = '0';
     public string $vat_rate = '0';
     public string $notes = '';
 
-    /** [['description', 'qty', 'rate'], ...] */
+    /** [['description', 'qty', 'rate', 'cost' (what we pay, per unit; never printed)], ...] */
     public array $lines = [];
 
     public function mount(?Doc $insurance = null): void
@@ -64,8 +66,18 @@ class Form extends Component
             $this->fillFrom($from);
         }
         if (! $this->lines) {
-            $this->lines = [['description' => '', 'qty' => '1', 'rate' => '']];
+            $this->lines = [self::blankLine()];
         }
+    }
+
+    private static function blankLine(): array
+    {
+        return ['description' => '', 'qty' => '1', 'rate' => '', 'cost' => ''];
+    }
+
+    public function canSeeCost(): bool
+    {
+        return Doc::canSeeCost();
     }
 
     private function fillFrom(Doc $d): void
@@ -77,7 +89,11 @@ class Form extends Component
         $num = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.') ?: '0';
         $this->labour_charge = $num($d->labour_charge);
         $this->vat_rate = $num($d->vat_rate);
-        $this->lines = $d->items->map(fn ($i) => ['description' => $i->description, 'qty' => $num($i->qty), 'rate' => $num($i->rate)])->all();
+        // costs only reach the page for users allowed to see them
+        $see = Doc::canSeeCost();
+        $this->labour_cost = $see ? $num($d->labour_cost) : '0';
+        $this->lines = $d->items->map(fn ($i) => ['description' => $i->description, 'qty' => $num($i->qty), 'rate' => $num($i->rate),
+            'cost' => $see && (float) $i->cost ? $num($i->cost) : ''])->all();
     }
 
     /** Add the painting worked out by the garage rules as lines (every painted part named). */
@@ -92,7 +108,7 @@ class Form extends Component
         // drop the empty starting line
         $this->lines = array_values(array_filter($this->lines, fn ($l) => trim($l['description'] ?? '') !== '' || (float) ($l['rate'] ?? 0) > 0));
         foreach ($q['lines'] as $l) {
-            $this->lines[] = ['description' => $l['description'], 'qty' => (string) $l['qty'], 'rate' => (string) $l['rate']];
+            $this->lines[] = ['description' => $l['description'], 'qty' => (string) $l['qty'], 'rate' => (string) $l['rate'], 'cost' => ''];
         }
         $this->resetPaint();
         $this->showPaint = false;
@@ -100,13 +116,13 @@ class Form extends Component
 
     public function addLine(): void
     {
-        $this->lines[] = ['description' => '', 'qty' => '1', 'rate' => ''];
+        $this->lines[] = self::blankLine();
     }
 
     public function removeLine(int $i): void
     {
         unset($this->lines[$i]);
-        $this->lines = array_values($this->lines) ?: [['description' => '', 'qty' => '1', 'rate' => '']];
+        $this->lines = array_values($this->lines) ?: [self::blankLine()];
     }
 
     /** Choosing an insurance company from Customers fills its name, address, TIN and VRN. */
@@ -182,10 +198,13 @@ class Form extends Component
             'lines.*.description' => 'required|string|max:255',
             'lines.*.qty'        => 'required|numeric|min:0.01',
             'lines.*.rate'       => 'required|numeric|min:0',
+            'lines.*.cost'       => 'nullable|numeric|min:0',
+            'labour_cost'        => 'nullable|numeric|min:0',
         ], ['lines.required' => 'Add at least one item.'], [
             'insurer_name' => 'insurance company', 'vehicle_reg' => 'registration number', 'chassis_no' => 'chassis / VIN (needed when there is no plate)',
-            'lines.*.description' => 'particulars', 'lines.*.qty' => 'quantity', 'lines.*.rate' => 'price',
+            'lines.*.description' => 'particulars', 'lines.*.qty' => 'quantity', 'lines.*.rate' => 'price', 'lines.*.cost' => 'cost', 'labour_cost' => 'labour cost',
         ]);
+        $this->carryOverCosts();
 
         $t = Doc::totals($this->lines, (float) $this->labour_charge, (float) $this->vat_rate);
         $data = [
@@ -194,7 +213,8 @@ class Form extends Component
             'insured_name' => trim($this->insured_name) ?: null, 'insured_phone' => trim($this->insured_phone) ?: null,
             'vehicle_reg' => Vehicle::normalizeReg($this->vehicle_reg), 'vehicle' => trim($this->vehicle) ?: null, 'chassis_no' => trim($this->chassis_no) ?: null,
             'materials_total' => $t['materials'], 'labour_charge' => max(0, (float) $this->labour_charge), 'vat_rate' => (float) $this->vat_rate,
-            'vat_amount' => $t['vat'], 'grand_total' => $t['total'], 'notes' => trim($this->notes) ?: null,
+            'vat_amount' => $t['vat'], 'grand_total' => $t['total'], 'labour_cost' => max(0, (float) $this->labour_cost),
+            'cost_total' => self::costTotal($this->lines, (float) $this->labour_cost), 'notes' => trim($this->notes) ?: null,
         ];
 
         $doc = DB::transaction(function () use (&$data) {
@@ -221,7 +241,7 @@ class Form extends Component
             }
             foreach ($this->lines as $i => $l) {
                 $doc->items()->create(['position' => $i, 'description' => trim($l['description']), 'qty' => (float) $l['qty'],
-                    'rate' => (float) $l['rate'], 'amount' => round((float) $l['qty'] * (float) $l['rate'], 2)]);
+                    'rate' => (float) $l['rate'], 'cost' => max(0, (float) ($l['cost'] ?? 0)), 'amount' => round((float) $l['qty'] * (float) $l['rate'], 2)]);
             }
 
             return $doc;
@@ -230,6 +250,37 @@ class Form extends Component
         session()->flash('toast', ['message' => $doc->number.' saved.', 'type' => 'success']);
 
         return $this->redirect(route('insurance.index', ['tab' => $doc->type, 'printed' => $doc->id]), navigate: true);
+    }
+
+    /** What we paid: each line's cost × qty, plus what we pay for labour. */
+    public static function costTotal(array $lines, float $labourCost): float
+    {
+        $sum = max(0, $labourCost);
+        foreach ($lines as $l) {
+            $sum += max(0, (float) ($l['qty'] ?? 0)) * max(0, (float) ($l['cost'] ?? 0));
+        }
+
+        return round($sum, 2);
+    }
+
+    /**
+     * A user who can't see costs never had them on the page: keep what was saved
+     * (matched by particulars), and when invoicing a proforma take the proforma's.
+     */
+    private function carryOverCosts(): void
+    {
+        if (Doc::canSeeCost()) {
+            return;
+        }
+        $source = $this->doc ?? ($this->proformaId ? Doc::find($this->proformaId) : null);
+        if (! $source) {
+            return;
+        }
+        $old = $source->items->groupBy(fn ($i) => mb_strtolower(trim($i->description)));
+        foreach ($this->lines as $k => $l) {
+            $this->lines[$k]['cost'] = (string) (float) ($old->get(mb_strtolower(trim($l['description'])))?->first()?->cost ?? 0);
+        }
+        $this->labour_cost = (string) (float) $source->labour_cost;
     }
 
     /**
@@ -282,6 +333,8 @@ class Form extends Component
 
         return view('livewire.insurance.form', [
             'totals'   => $t,
+            'seeCost'  => $see = Doc::canSeeCost(),
+            'costs'    => $see ? self::costTotal($this->lines, (float) $this->labour_cost) : 0,
             'insurers' => \App\Models\Customer::where('type', 'Insurance')->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             // the chosen insurer's cars; all cars while no insurer is chosen
             'vehicles' => Vehicle::with('customer:id,name')->when($this->insurer_customer_id !== '', fn ($q) => $q->where('customer_id', (int) $this->insurer_customer_id))

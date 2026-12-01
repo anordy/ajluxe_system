@@ -106,6 +106,7 @@ class Index extends Component
 
         return view('livewire.insurance.index', [
             'rows'  => $rows,
+            'seeCost' => Doc::canSeeCost(),
             'saved' => $this->justSaved ? Doc::find($this->justSaved) : null,
             'stats' => [
                 'waiting'  => Doc::where('type', Doc::PROFORMA)->whereIn('status', ['draft', 'sent'])->count(),

@@ -8,11 +8,11 @@ class InsuranceDocumentItem extends Model
 {
     public $timestamps = false;
 
-    protected $fillable = ['insurance_document_id', 'position', 'description', 'qty', 'rate', 'amount'];
+    protected $fillable = ['insurance_document_id', 'position', 'description', 'qty', 'rate', 'cost', 'amount'];
 
     protected function casts(): array
     {
-        return ['qty' => 'decimal:2', 'rate' => 'decimal:2', 'amount' => 'decimal:2'];
+        return ['qty' => 'decimal:2', 'rate' => 'decimal:2', 'cost' => 'decimal:2', 'amount' => 'decimal:2'];
     }
 
     public function qtyLabel(): string
