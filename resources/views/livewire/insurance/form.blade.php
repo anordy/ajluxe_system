@@ -71,7 +71,20 @@
             </table>
         </div>
         @error('lines') <p class="error px-5">{{ $message }}</p> @enderror
-        <div class="border-t border-ink-100 px-5 py-3"><button type="button" class="btn-light btn-sm" wire:click="addLine"><x-icon name="plus" class="h-4 w-4" /> Add line</button></div>
+        <div class="flex gap-2 border-t border-ink-100 px-5 py-3">
+            <button type="button" class="btn-light btn-sm" wire:click="addLine"><x-icon name="plus" class="h-4 w-4" /> Add line</button>
+            <button type="button" class="btn-light btn-sm" wire:click="$toggle('showPaint')"><x-icon name="plus" class="h-4 w-4" /> Add painting (price list)</button>
+        </div>
+        @if ($showPaint)
+            <div class="border-t border-ink-100 bg-ink-50/40 p-5">
+                @include('partials.paint-calculator', ['paint' => $this->paintQuote()])
+                @error('paint') <p class="error">{{ $message }}</p> @enderror
+                <div class="mt-3 flex justify-end gap-2">
+                    <button type="button" class="btn-light" wire:click="$set('showPaint', false)">Close</button>
+                    <button type="button" class="btn-dark" wire:click="addPaintJob">Add to particulars</button>
+                </div>
+            </div>
+        @endif
 
         <div class="grid gap-5 border-t border-ink-100 p-5 sm:grid-cols-2">
             <div class="space-y-3">

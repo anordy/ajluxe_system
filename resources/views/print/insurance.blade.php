@@ -71,9 +71,9 @@
     .note { margin-top: 8px; font-size: 10.5px; color: #333; white-space: pre-line; }
     .pfnote { margin-top: 8px; font-size: 10px; color: #6b6e75; font-style: italic; }
 
-    .sign { display: grid; grid-template-columns: 1fr; width: 55%; margin-left: auto; gap: 30px; margin-top: auto; padding-top: 20mm; align-items: end; page-break-inside: avoid; }
+    .sign { display: grid; grid-template-columns: 1fr; width: 55%; margin-left: auto; gap: 30px; padding-top: 38mm; align-items: end; page-break-inside: avoid; }
     .sign .stampbox { height: 0; }
-    .thanks { text-align: center; font-weight: 800; letter-spacing: 2px; font-size: 12px; margin: 7mm 0 3mm; }
+    .thanks { text-align: center; font-weight: 800; letter-spacing: 2px; font-size: 12px; margin: auto 0 3mm; padding-top: 7mm; }
 
     .foot { display: flex; height: 40px; }
     .foot .a { background: #E31B23; color: #fff; font-weight: 900; letter-spacing: 1.5px; font-size: 13px; display: flex; align-items: center; padding: 0 13mm; clip-path: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%); padding-right: 36px; white-space: nowrap; }

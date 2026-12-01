@@ -12,6 +12,10 @@ use Livewire\Component;
 /** Create or edit an insurance proforma / tax invoice. ?type=invoice for a direct tax invoice, ?from=ID to invoice a proforma. */
 class Form extends Component
 {
+    use \App\Livewire\Concerns\PaintCalculator;
+
+    public bool $showPaint = false;
+
     public ?Doc $doc = null;
 
     public string $type = Doc::PROFORMA;
@@ -74,6 +78,24 @@ class Form extends Component
         $this->labour_charge = $num($d->labour_charge);
         $this->vat_rate = $num($d->vat_rate);
         $this->lines = $d->items->map(fn ($i) => ['description' => $i->description, 'qty' => $num($i->qty), 'rate' => $num($i->rate)])->all();
+    }
+
+    /** Add the painting worked out by the garage rules as lines (every painted part named). */
+    public function addPaintJob(): void
+    {
+        $q = $this->paintQuote();
+        if (! $q['lines']) {
+            $this->addError('paint', 'Choose the parts painted (or Full car) first.');
+
+            return;
+        }
+        // drop the empty starting line
+        $this->lines = array_values(array_filter($this->lines, fn ($l) => trim($l['description'] ?? '') !== '' || (float) ($l['rate'] ?? 0) > 0));
+        foreach ($q['lines'] as $l) {
+            $this->lines[] = ['description' => $l['description'], 'qty' => (string) $l['qty'], 'rate' => (string) $l['rate']];
+        }
+        $this->resetPaint();
+        $this->showPaint = false;
     }
 
     public function addLine(): void

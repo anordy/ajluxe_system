@@ -1,0 +1,73 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Livewire\Insurance\Form;
+use App\Livewire\JobCards\Show;
+use App\Models\Customer;
+use App\Models\User;
+use App\Models\Vehicle;
+use App\Services\JobCardManager;
+use App\Support\Tariff;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/** The garage paint rules from the price list (AJ_Price_Tarrif). */
+class PaintTariffTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_rules_one_part_two_to_four_five_plus_and_full_car(): void
+    {
+        $this->seed();
+
+        // 1 part: single price (spray booth, our painter: bumper 20,000)
+        $q = Tariff::quote('S', 'I', ['FB' => 1]);
+        $this->assertSame(20000.0, $q['total']);
+        $this->assertStringContainsString('Front bumper', $q['lines'][0]['description']);
+
+        // 2 parts, workshop our painter: fender 10,000 + mudguard 10,000 = 20,000 < 30,000 → parts added up
+        $q = Tariff::quote('W', 'I', ['FD' => 1, 'MG' => 1]);
+        $this->assertSame(20000.0, $q['total']);
+        $this->assertStringContainsString('lower than the 2 – 4 parts', $q['rule']);
+
+        // 3 parts, spray booth outside painter: 25,000 × 3 = 75,000 > 50,000 → the 2–4 parts (half car) price, all parts named
+        $q = Tariff::quote('S', 'E', ['FB' => 1, 'BN' => 1, 'DR' => 1]);
+        $this->assertSame(50000.0, $q['total']);
+        $this->assertSame('Painting – Front bumper, Bonnet, Door (3 parts) (spray booth, outside painter)', $q['lines'][0]['description']);
+
+        // 2 doors + bonnet = 3 parts
+        $q = Tariff::quote('W', 'E', ['DR' => 2, 'BN' => 1]);
+        $this->assertSame(35000.0, $q['total']);                // 60,000 added up vs 35,000
+        $this->assertStringContainsString('Door ×2', $q['lines'][0]['description']);
+
+        // 5+ parts: full car minus 10,000 (workshop our painter: 50,000)
+        $this->assertSame(50000.0, Tariff::quote('W', 'I', ['FB' => 1, 'BB' => 1, 'BN' => 1, 'RF' => 1, 'DR' => 1])['total']);
+
+        // full car + extras: spray booth our painter 80,000 + 2 mirrors 10,000 + full polish 15,000
+        $q = Tariff::quote('S', 'I', ['DR' => 3], true, ['PNT-MIR' => 2, 'PNT-POLF' => 1]);
+        $this->assertSame(105000.0, $q['total']);
+        $this->assertCount(3, $q['lines']);
+    }
+
+    public function test_painting_tab_on_job_card_and_insurance_form(): void
+    {
+        $this->seed();
+        $this->actingAs(User::factory()->role(User::MANAGER)->create());
+        $c = Customer::create(['code' => 'CUS-1', 'name' => 'Mgosi', 'type' => 'Individual', 'is_active' => true]);
+        $v = Vehicle::create(['customer_id' => $c->id, 'reg_no' => 'T 426 EJE', 'make' => 'Subaru']);
+        $job = app(JobCardManager::class)->create(['customer_id' => $c->id, 'vehicle_id' => $v->id, 'complaints' => 'Paint', 'priority' => 'Normal']);
+
+        Livewire::test(Show::class, ['jobCard' => $job])->call('openAdd', 'paint')->assertSee('Our painter (IP)')
+            ->call('paintStep', 'FB', 1)->call('paintStep', 'BN', 1)->call('paintStep', 'DR', 1)->set('paintPainter', 'E')
+            ->assertSee('50,000')->call('addPaintJob')->assertSet('paintParts', [])
+            ->call('savePending')->assertHasNoErrors();
+        $this->assertEquals(50000, (float) $job->fresh()->grand_total);
+        $this->assertStringContainsString('Front bumper, Bonnet, Door', $job->items()->first()->description);
+
+        Livewire::withQueryParams([])->test(Form::class)->set('showPaint', true)->set('paintArea', 'W')
+            ->call('paintStep', 'FD', 1)->call('paintStep', 'MG', 1)->call('addPaintJob')
+            ->assertSet('lines.0.rate', '20000')->assertSet('showPaint', false);
+    }
+}

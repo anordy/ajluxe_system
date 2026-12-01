@@ -91,6 +91,7 @@
                         <div class="flex gap-2">
                             <button class="btn-dark btn-sm" wire:click="openAdd('service')"><x-icon name="plus" class="h-4 w-4" /> Labour</button>
                             <button class="btn-dark btn-sm" wire:click="openAdd('part')"><x-icon name="plus" class="h-4 w-4" /> Parts</button>
+                            <button class="btn-light btn-sm" wire:click="openAdd('paint')"><x-icon name="plus" class="h-4 w-4" /> Painting</button>
                             <button class="btn-light btn-sm" wire:click="openAdd('other')"><x-icon name="plus" class="h-4 w-4" /> Other</button>
                             @if ($pending) <button class="btn-primary btn-sm" wire:click="openAdd(@js($itemType))">{{ count($pending) }} waiting — review &amp; save</button> @endif
                         </div>
@@ -258,8 +259,8 @@
     {{-- ===== add lines (several at once) ===== --}}
     <x-modal show="showItem" title="Add to job card" max-width="max-w-3xl">
         <div class="space-y-4">
-            <div class="grid grid-cols-3 gap-1 rounded-lg bg-ink-100 p-1">
-                @foreach (\App\Models\JobCardItem::TYPES as $key => $label)
+            <div class="grid grid-cols-4 gap-1 rounded-lg bg-ink-100 p-1">
+                @foreach (\App\Models\JobCardItem::TYPES + ['paint' => 'Painting'] as $key => $label)
                     @php $n = collect($pending)->where('type', $key)->count(); @endphp
                     <button type="button" wire:click="$set('itemType', @js($key))"
                             class="rounded-md py-1.5 text-sm font-semibold {{ $itemType === $key ? 'bg-white text-ink-900 shadow-sm' : 'text-ink-500' }}">
@@ -291,6 +292,12 @@
                             @endforelse
                         </div>
                     @endif
+                </div>
+            @elseif ($itemType === 'paint')
+                <div class="rounded-lg border border-dashed border-ink-200 p-4">
+                    @include('partials.paint-calculator', ['paint' => $this->paintQuote()])
+                    <div class="mt-3 flex justify-end"><button type="button" class="btn-dark" wire:click="addPaintJob"><x-icon name="plus" class="h-4 w-4" /> Add painting to the list</button></div>
+                    @error('paint') <p class="error">{{ $message }}</p> @enderror
                 </div>
             @else
                 <div class="grid gap-3 rounded-lg border border-dashed border-ink-200 p-3 sm:grid-cols-12">

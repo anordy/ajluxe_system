@@ -16,6 +16,8 @@ use Livewire\Component;
 
 class Show extends Component
 {
+    use \App\Livewire\Concerns\PaintCalculator;
+
     public JobCard $job;
 
     // ---- add lines (many at once) / edit one line
@@ -69,7 +71,7 @@ class Show extends Component
     {
         $this->guardPrice();
         $this->resetErrorBag();
-        $this->itemType = in_array($type, ['service', 'part', 'other'], true) ? $type : 'service';
+        $this->itemType = in_array($type, ['service', 'part', 'other', 'paint'], true) ? $type : 'service';
         $this->itemSearch = '';
         $this->showItem = true;
     }
@@ -137,6 +139,26 @@ class Show extends Component
             'unit' => '', 'stock' => null,
         ];
         $this->other = ['description' => '', 'qty' => '1', 'rate' => '', 'cost' => ''];
+    }
+
+    /** The painting worked out by the garage rules goes into the list like any other line. */
+    public function addPaintJob(): void
+    {
+        $this->guardPrice();
+        $q = $this->paintQuote();
+        if (! $q['lines']) {
+            $this->addError('paint', 'Choose the parts painted (or Full car) first.');
+
+            return;
+        }
+        foreach ($q['lines'] as $l) {
+            $this->pending[] = [
+                'type' => 'service', 'service_id' => $l['service_id'], 'part_id' => null, 'description' => $l['description'],
+                'qty' => (string) $l['qty'], 'rate' => (string) $l['rate'], 'cost' => '0', 'unit' => '', 'stock' => null,
+            ];
+        }
+        $this->resetPaint();
+        $this->resetErrorBag('paint');
     }
 
     public function clearPending(): void
