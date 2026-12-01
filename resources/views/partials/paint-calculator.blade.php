@@ -12,9 +12,9 @@
             </div>
         </div>
         <div>
-            <p class="label">Painter</p>
-            <div class="grid grid-cols-2 gap-2">
-                @foreach (['I' => 'Our painter (IP)', 'E' => 'Outside painter (EP)'] as $k => $l)
+            <p class="label">Painter / price</p>
+            <div class="grid grid-cols-3 gap-2">
+                @foreach (['I' => 'Our painter (IP)', 'E' => 'Outside painter (EP)', 'G' => 'Garage charge'] as $k => $l)
                     <button type="button" wire:click="$set('paintPainter', '{{ $k }}')"
                             class="rounded-lg border px-3 py-2 text-sm font-semibold {{ $paintPainter === $k ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-ink-200 text-ink-600 hover:border-ink-400' }}">{{ $l }}</button>
                 @endforeach
@@ -71,6 +71,9 @@
         @empty
             <p class="text-sm text-ink-400">Choose the parts painted, or Full car.</p>
         @endforelse
+        @if ($paint['unpriced'] ?? false)
+            <p class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Some of these prices are still <b>0</b>. Set them in <b>Services</b> (category Body &amp; Painting, names ending “{{ $paintPainter === 'G' ? 'garage charge' : 'painter' }}”), or change the price on the line after adding.</p>
+        @endif
         @if ($paint['lines'])
             <div class="mt-2 flex items-center justify-between border-t border-ink-200 pt-2">
                 <span class="text-xs text-ink-500">@if ($paint['rule']) {{ $paint['rule'] }} @if ($paint['count'] > 1 && $paint['sum'] > 0) · parts added up {{ money($paint['sum']) }} @endif @endif</span>

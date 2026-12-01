@@ -12,7 +12,8 @@ use Illuminate\Database\Seeder;
  *   php artisan db:seed --class=GarageTariffSeeder
  *
  * Codes (the website reads them to build the price list and calculator):
- *   PNT-{part}-{W|S}{I|E}   W = workshop, S = spray booth, I = our painter, E = outside painter
+ *   PNT-{part}-{W|S}{I|E|G} W = workshop, S = spray booth, I = our painter, E = outside painter,
+ *                           G = garage charge (customer pays the garage directly; starts at 0, set it in Services)
  *   PNT-J24-.. / PNT-J5-.. / PNT-FULL-..   jobs with 2–4 parts / 5+ parts / full car
  *   PNT-MIR, PNT-RIM, PNT-RIM4, PNT-POLH, PNT-POLF   same price for everyone
  */
@@ -26,7 +27,7 @@ class GarageTariffSeeder extends Seeder
     public const JOBS = ['J24' => '2 – 4 parts', 'J5' => '5+ parts', 'FULL' => 'Full car'];
 
     public const AREAS = ['W' => 'Workshop', 'S' => 'Spray booth'];
-    public const PAINTERS = ['I' => 'our painter', 'E' => 'outside painter'];
+    public const PAINTERS = ['I' => 'our painter', 'E' => 'outside painter', 'G' => 'garage charge'];
 
     /** [workshop IP, workshop EP, spray booth IP, spray booth EP] */
     private const PRICES = [
@@ -58,6 +59,24 @@ class GarageTariffSeeder extends Seeder
         }
         foreach (self::FLAT as $code => [$name, $price]) {
             $this->put($code, $name, $price);
+        }
+        self::addGarageCharge();
+    }
+
+    /**
+     * Garage charge prices (WG / SG) start at 0 and are set by hand in Services.
+     * Only missing ones are added, so prices already set are never reset.
+     */
+    public static function addGarageCharge(): void
+    {
+        foreach (array_merge(array_keys(self::PARTS), array_keys(self::JOBS)) as $key) {
+            $what = self::PARTS[$key] ?? self::JOBS[$key];
+            foreach (['W', 'S'] as $area) {
+                Service::firstOrCreate(['code' => "PNT-{$key}-{$area}G"], [
+                    'name' => 'Paint: '.$what.' — '.self::AREAS[$area].', garage charge',
+                    'category' => 'Body & Painting', 'pricing' => 'fixed', 'rate' => 0, 'est_hours' => 0, 'is_active' => true,
+                ]);
+            }
         }
     }
 

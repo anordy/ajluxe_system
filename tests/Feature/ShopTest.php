@@ -213,7 +213,7 @@ class ShopTest extends TestCase
     {
         $this->seed(\Database\Seeders\GarageTariffSeeder::class);
         $this->seed(\Database\Seeders\GarageTariffSeeder::class); // safe to run twice
-        $this->assertSame(49, \App\Models\Service::where('code', 'like', 'PNT-%')->count());
+        $this->assertSame(71, \App\Models\Service::where('code', 'like', 'PNT-%')->count()); // 49 + 22 garage charge (at 0)
         $this->assertEquals(25000, \App\Models\Service::where('code', 'PNT-FB-SE')->value('rate'));
         $this->assertEquals(100000, \App\Models\Service::where('code', 'PNT-FULL-SE')->value('rate'));
 

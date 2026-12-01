@@ -70,4 +70,34 @@ class PaintTariffTest extends TestCase
             ->call('paintStep', 'FD', 1)->call('paintStep', 'MG', 1)->call('addPaintJob')
             ->assertSet('lines.0.rate', '20000')->assertSet('showPaint', false);
     }
+
+    public function test_garage_charge_starts_at_zero_and_follows_the_same_rules(): void
+    {
+        $this->seed();
+        \App\Models\Service::where('code', 'PNT-BN-SG')->update(['rate' => 50000]);      // bonnet set in Services
+        $this->assertSame(0.0, (float) \App\Models\Service::where('code', 'PNT-DR-WG')->value('rate'));
+
+        // nothing set yet: 0 and a warning
+        $q = Tariff::quote('W', 'G', ['DR' => 1]);
+        $this->assertSame(0.0, $q['total']);
+        $this->assertTrue($q['unpriced']);
+        $this->assertStringContainsString('garage charge', $q['lines'][0]['description']);
+
+        // one part set → its price
+        $q = Tariff::quote('S', 'G', ['BN' => 1]);
+        $this->assertSame(50000.0, $q['total']);
+        $this->assertFalse($q['unpriced']);
+
+        // 2 – 4 parts price still 0 → parts added up, never 0
+        \App\Models\Service::where('code', 'PNT-FB-SG')->update(['rate' => 40000]);
+        $q = Tariff::quote('S', 'G', ['BN' => 1, 'FB' => 1]);
+        $this->assertSame(90000.0, $q['total']);
+        // once set and lower, the package price wins
+        \App\Models\Service::where('code', 'PNT-J24-SG')->update(['rate' => 70000]);
+        $this->assertSame(70000.0, Tariff::quote('S', 'G', ['BN' => 1, 'FB' => 1])['total']);
+
+        // running the seeder again keeps the prices set by hand
+        $this->seed(\Database\Seeders\GarageTariffSeeder::class);
+        $this->assertSame(50000.0, (float) \App\Models\Service::where('code', 'PNT-BN-SG')->value('rate'));
+    }
 }
