@@ -8,11 +8,20 @@ use App\Models\Vehicle;
 use App\Support\Audit;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 /** Customer profile: details, balance, vehicles, job cards and invoices. */
 class Show extends Component
 {
-    use ManagesRecords;
+    use ManagesRecords, WithPagination;
+
+    /** search box above this customer's vehicles (plate, make, model, chassis) */
+    public string $vehicleSearch = '';
+
+    public function updatingVehicleSearch(): void
+    {
+        $this->resetPage('vpage');
+    }
 
     protected string $managePermission = 'customers';
 
@@ -74,7 +83,7 @@ class Show extends Component
     public function render()
     {
         return view('livewire.customers.show', [
-            'vehicles' => $this->customer->vehicles()->orderBy('reg_no')->get(),
+            'vehicles' => $this->customer->vehicles()->search($this->vehicleSearch)->orderBy('reg_no')->paginate(10, ['*'], 'vpage'),
             'balance'  => $this->customer->balance(),
             'types'    => list_options('customer_type'),
             'jobs'     => $this->customer->jobCards()->with('vehicle:id,reg_no')->latest('id')->get(),

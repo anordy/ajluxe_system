@@ -57,18 +57,37 @@
                         <label class="label !mb-0">Vehicle *</label>
                         <button type="button" class="text-xs font-semibold text-brand-600 hover:underline" wire:click="$dispatch('open-vehicle-form', { customerId: {{ $customer->id }} })">+ Add a vehicle</button>
                     </div>
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        @forelse ($vehicles as $v)
-                            <button type="button" wire:key="v{{ $v->id }}" wire:click="pickVehicle({{ $v->id }})"
-                                    class="flex items-center gap-3 rounded-xl border-2 px-4 py-3 text-left transition {{ $vehicle_id === $v->id ? 'border-ink-900 bg-ink-50' : 'border-ink-100 hover:border-ink-300' }}">
-                                <span class="rounded-md border-2 border-ink-900 bg-amber-300 px-2 py-0.5 font-mono text-xs font-bold tracking-wider">{{ $v->reg_no }}</span>
-                                <span class="text-sm font-medium text-ink-700">{{ trim($v->make.' '.$v->model) }} {{ $v->year ? '· '.$v->year : '' }}</span>
-                                @if ($vehicle_id === $v->id) <x-icon name="check" class="ml-auto h-5 w-5 text-ink-900" /> @endif
-                            </button>
-                        @empty
-                            <p class="text-sm text-ink-500">This customer has no vehicles yet — add one.</p>
-                        @endforelse
-                    </div>
+                    @if ($chosenVehicle && $chosenVehicle->customer_id === $customer->id)
+                        <div class="flex items-center gap-3 rounded-xl border-2 border-ink-900 bg-ink-50 px-4 py-3">
+                            <span class="rounded-md border-2 border-ink-900 bg-amber-300 px-2 py-0.5 font-mono text-xs font-bold tracking-wider">{{ $chosenVehicle->reg_no }}</span>
+                            <span class="text-sm font-medium text-ink-700">{{ trim($chosenVehicle->make.' '.$chosenVehicle->model) }} {{ $chosenVehicle->year ? '· '.$chosenVehicle->year : '' }}
+                                @if (! $chosenVehicle->hasPlate() && $chosenVehicle->vin)<span class="block font-mono text-xs text-ink-400">{{ $chosenVehicle->vin }}</span>@endif</span>
+                            <button type="button" class="ml-auto text-sm font-semibold text-brand-600 hover:underline" wire:click="pickVehicle(null)">Change</button>
+                        </div>
+                    @else
+                        @if ($vehicleCount > 4)
+                            <div class="relative">
+                                <x-icon name="search" class="pointer-events-none absolute left-3 top-3 h-4 w-4 text-ink-300" />
+                                <input type="search" wire:model.live.debounce.250ms="vehicleSearch" class="input pl-9" autocomplete="off"
+                                       placeholder="Type the plate, model or chassis ({{ $vehicleCount }} vehicles)" aria-label="Find the vehicle">
+                            </div>
+                        @endif
+                        <div class="mt-2 divide-y divide-ink-100 overflow-hidden rounded-xl border border-ink-100 {{ $vehicles->isEmpty() ? 'hidden' : '' }}">
+                            @foreach ($vehicles as $v)
+                                <button type="button" wire:key="v{{ $v->id }}" wire:click="pickVehicle({{ $v->id }})"
+                                        class="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-ink-50">
+                                    <span class="rounded-md border-2 border-ink-900 bg-amber-300 px-2 py-0.5 font-mono text-xs font-bold tracking-wider">{{ $v->reg_no }}</span>
+                                    <span class="text-sm font-medium text-ink-700">{{ trim($v->make.' '.$v->model) }} {{ $v->year ? '· '.$v->year : '' }}</span>
+                                    @if (! $v->hasPlate() && $v->vin)<span class="ml-auto font-mono text-xs text-ink-400">{{ $v->vin }}</span>@endif
+                                </button>
+                            @endforeach
+                        </div>
+                        @if ($vehicleCount === 0)
+                            <p class="text-sm text-ink-500">This customer has no vehicles yet. Add one.</p>
+                        @elseif ($vehicleCount > 4 && trim($vehicleSearch) !== '' && $vehicles->isEmpty())
+                            <p class="mt-2 text-sm text-ink-500">No vehicle of {{ $customer->name }} matches “{{ $vehicleSearch }}”.</p>
+                        @endif
+                    @endif
                     @error('vehicle_id') <p class="error">{{ $message }}</p> @enderror
                 </div>
             @endif

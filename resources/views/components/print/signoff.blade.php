@@ -10,7 +10,7 @@
         <img src="{{ asset('storage/'.$sig) }}" alt="Signature" style="position:absolute;left:4px;bottom:20px;height:50px;width:auto;max-width:48%;mix-blend-mode:multiply">
     @endif
     @if ($on)
-        <x-print.stamp size="33mm" style="position:absolute;right:14mm;bottom:-8mm;transform:rotate(-8deg);mix-blend-mode:multiply" />
+        <x-print.stamp size="33mm" style="position:absolute;left:40%;bottom:4mm;transform:translateX(-50%) rotate(-8deg);mix-blend-mode:multiply" />
     @endif
     <div style="border-top:1.5px solid #16181B;padding-top:5px;font-size:10px;color:#444">
         {{ $label ?? 'Authorised signature & stamp — '.setting('business_name') }}@if (auth()->user())<br>Prepared by: <b style="color:#16181B">{{ auth()->user()->name }}</b>@endif

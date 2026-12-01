@@ -21,6 +21,9 @@ class Create extends Component
     #[Url(as: 'vehicle')]
     public ?int $vehicle_id = null;
 
+    /** search for one of the customer's vehicles (plate, model, chassis) instead of listing them all */
+    public string $vehicleSearch = '';
+
     /** Opened from a website garage booking: its details are filled in and the booking is linked. */
     #[Url(as: 'booking')]
     public ?int $booking_id = null;
@@ -82,6 +85,7 @@ class Create extends Component
     public function pickVehicle(?int $id): void
     {
         $this->vehicle_id = $id;
+        $this->vehicleSearch = '';
         $v = $id ? Vehicle::find($id) : null;
         $this->odometer_in = (string) ($v?->odometer ?? '');
     }
@@ -157,7 +161,11 @@ class Create extends Component
     {
         return view('livewire.job-cards.create', [
             'customer'   => $this->customer_id ? Customer::find($this->customer_id) : null,
-            'vehicles'   => $this->customer_id ? Vehicle::where('customer_id', $this->customer_id)->orderBy('reg_no')->get() : collect(),
+            // a customer with a few cars sees them all; with many, only what the search finds
+            'vehicleCount' => $vCount = $this->customer_id ? Vehicle::where('customer_id', $this->customer_id)->count() : 0,
+            'vehicles'   => $this->customer_id && ($vCount <= 4 || mb_strlen(trim($this->vehicleSearch)) >= 1)
+                ? Vehicle::where('customer_id', $this->customer_id)->search($this->vehicleSearch)->orderBy('reg_no')->limit(8)->get() : collect(),
+            'chosenVehicle' => $this->vehicle_id ? Vehicle::find($this->vehicle_id) : null,
             'matches'    => strlen(trim($this->customerSearch)) >= 2
                 ? Customer::active()->search($this->customerSearch)->withCount('vehicles')->orderBy('name')->limit(8)->get()
                 : collect(),

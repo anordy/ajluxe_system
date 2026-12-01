@@ -120,7 +120,7 @@ class InsuranceDocumentsTest extends TestCase
             ->call('save')->assertHasNoErrors();
         $doc = Doc::latest('id')->first();
         $this->assertSame($jub->id, $doc->insurer_customer_id);
-        $this->get(route('print.insurance', $doc))->assertSee('40-012345-K');
+        $this->get(route('print.insurance', $doc))->assertDontSee('40-012345-K');      // the insurer's VRN is not printed
 
         // a new company typed by hand becomes an Insurance customer with its TIN and VRN
         Livewire::withQueryParams([])->test(Form::class)

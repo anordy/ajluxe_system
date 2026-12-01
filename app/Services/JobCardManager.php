@@ -153,8 +153,10 @@ class JobCardManager
         if ($discountRate < 0 || $discountRate > 100 || $taxRate < 0 || $taxRate > 100) {
             throw new BusinessRuleException('Discount and tax must be between 0% and 100%.');
         }
-        $job->forceFill(['discount_rate' => round($discountRate, 2), 'tax_rate' => round($taxRate, 2)])->save();
-        $this->recalc($job);
+        DB::transaction(function () use ($job, $discountRate, $taxRate) {
+            $job->forceFill(['discount_rate' => round($discountRate, 2), 'tax_rate' => round($taxRate, 2)])->save();
+            $this->recalc($job);
+        });
     }
 
     public function recalc(JobCard $job): void
@@ -169,6 +171,40 @@ class JobCardManager
             'tax_amount'  => $tax,
             'grand_total' => round($taxable + $tax, 2),
         ])->save();
+        $this->syncInvoice($job);
+    }
+
+    /**
+     * A job card edited after its invoice was made: the invoice follows it (lines and totals).
+     * The new total may not drop below what the customer already paid; undo a payment first.
+     */
+    private function syncInvoice(JobCard $job): void
+    {
+        $invoice = $job->invoice()->lockForUpdate()->first();
+        if (! $invoice) {
+            return;
+        }
+        $paid = round((float) $invoice->payments()->sum('amount'), 2);
+        if ((float) $job->grand_total + 0.009 < $paid) {
+            throw new BusinessRuleException('The customer already paid '.money($paid).' on invoice '.$invoice->number
+                .', more than the new total '.money($job->grand_total).'. Undo the payment first, then change the job card.');
+        }
+        $before = (float) $invoice->grand_total;
+        $invoice->items()->delete();
+        foreach ($job->items()->get() as $item) {
+            InvoiceItem::create([
+                'invoice_id' => $invoice->id, 'part_id' => $item->part_id, 'service_id' => $item->service_id,
+                'description' => $item->description, 'qty' => $item->qty, 'rate' => $item->rate, 'tax_rate' => $job->tax_rate,
+                'amount' => $item->amount, 'cost' => $item->cost, 'stock_cost' => $item->stock_cost,
+            ]);
+        }
+        $invoice->forceFill([
+            'subtotal' => $job->subtotal, 'discount' => $job->discount, 'tax_amount' => $job->tax_amount, 'grand_total' => $job->grand_total,
+        ])->save();
+        $invoice->refreshPaid();
+        if (abs($before - (float) $job->grand_total) > 0.009) {
+            Audit::log('Invoices', 'UPDATE', $invoice->number, 'Job '.$job->number.' edited after invoicing: '.money($before).' → '.money($job->grand_total));
+        }
     }
 
     // ------------------------------------------------------------------ status
@@ -364,13 +400,17 @@ class JobCardManager
 
     // ------------------------------------------------------------------ helpers
 
+    /**
+     * Open jobs can be changed by anyone who prices jobs. Once invoiced or delivered, only someone allowed to
+     * edit sales (managers) can change it, and the invoice follows. Cancelled jobs are never changed.
+     */
     private function assertEditable(JobCard $job): void
     {
-        if ($job->isClosed()) {
-            throw new BusinessRuleException('This job card is closed and cannot be changed.');
+        if ($job->status === JobCard::CANCELLED) {
+            throw new BusinessRuleException('This job card is cancelled and cannot be changed.');
         }
-        if ($job->isInvoiced()) {
-            throw new BusinessRuleException('This job card is already invoiced, so its items are locked.');
+        if (($job->isClosed() || $job->isInvoiced()) && ! auth()->user()?->allows('sales.edit')) {
+            throw new BusinessRuleException('This job card is already '.($job->isInvoiced() ? 'invoiced' : 'delivered').'. Ask a manager to change it.');
         }
     }
 

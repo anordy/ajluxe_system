@@ -79,6 +79,11 @@
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="space-y-6 xl:col-span-2">
             {{-- ===== items ===== --}}
+            @if ($editable && ($closed || $job->invoice))
+                <div class="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
+                    This job card is {{ $job->invoice ? 'invoiced ('.$job->invoice->number.')' : 'delivered' }}. You can still change it: the invoice and stock update with every change, and each change is recorded in the audit log.
+                </div>
+            @endif
             <div class="card">
                 <div class="card-header">
                     <h3 class="card-title">Services &amp; Parts</h3>
@@ -193,7 +198,7 @@
             <div class="card">
                 <div class="card-header">
                     <h3 class="card-title">Job Details</h3>
-                    @if ($canPrice && ! $closed) <button class="btn-icon" wire:click="openDetails" title="Edit"><x-icon name="pencil" class="h-4 w-4" /></button> @endif
+                    @if ($canPrice && $job->status !== 'Cancelled' && (! $closed || $editable)) <button class="btn-icon" wire:click="openDetails" title="Edit"><x-icon name="pencil" class="h-4 w-4" /></button> @endif
                 </div>
                 <dl class="divide-y divide-ink-100 text-sm">
                     @foreach ([

@@ -55,7 +55,11 @@
         {{-- vehicles --}}
         <div class="card lg:col-span-2">
             <div class="card-header">
-                <h3 class="card-title">Vehicles <span class="ml-1 text-ink-400">{{ $vehicles->count() }}</span></h3>
+                <h3 class="card-title">Vehicles <span class="ml-1 text-ink-400">{{ $vehicles->total() }}</span></h3>
+                <div class="relative ml-auto mr-3 w-full max-w-xs">
+                    <x-icon name="search" class="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-300" />
+                    <input type="search" wire:model.live.debounce.300ms="vehicleSearch" class="input h-9 pl-9" placeholder="Search plate, model, chassis…" aria-label="Search this customer's vehicles">
+                </div>
                 @if ($this->canManage())
                     <button class="btn-dark btn-sm" wire:click="$dispatch('open-vehicle-form', { customerId: {{ $customer->id }} })"><x-icon name="plus" class="h-4 w-4" /> Add Vehicle</button>
                 @endif
@@ -66,7 +70,8 @@
                     <tbody>
                     @forelse ($vehicles as $v)
                         <tr wire:key="v{{ $v->id }}">
-                            <td><span class="rounded-md border-2 border-ink-900 bg-amber-300 px-2 py-0.5 font-mono text-xs font-bold tracking-wider text-ink-900">{{ $v->reg_no }}</span></td>
+                            <td><span class="rounded-md border-2 border-ink-900 bg-amber-300 px-2 py-0.5 font-mono text-xs font-bold tracking-wider text-ink-900">{{ $v->reg_no }}</span>
+                                @if (! $v->hasPlate() && $v->vin)<div class="mt-0.5 font-mono text-[11px] text-ink-400">{{ $v->vin }}</div>@endif</td>
                             <td class="font-medium">{{ trim($v->make.' '.$v->model) ?: '—' }}</td>
                             <td>{{ $v->year ?: '—' }}</td>
                             <td>{{ $v->fuel_type ?: '—' }}</td>
@@ -79,11 +84,12 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="py-10 text-center text-ink-400">No vehicles yet.</td></tr>
+                        <tr><td colspan="6" class="py-10 text-center text-ink-400">{{ $vehicleSearch !== '' ? 'No vehicle matches “'.$vehicleSearch.'”.' : 'No vehicles yet.' }}</td></tr>
                     @endforelse
                     </tbody>
                 </table>
             </div>
+            @if ($vehicles->hasPages()) <div class="border-t border-ink-100 px-5 py-3">{{ $vehicles->links() }}</div> @endif
         </div>
     </div>
 

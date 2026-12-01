@@ -133,6 +133,8 @@ class ImageData
         if (! $src) {
             return $path;
         }
+        imagepalettetotruecolor($src);
+        imagealphablending($src, false);
         [$w, $h] = [imagesx($src), imagesy($src)];
         $out = imagecreatetruecolor($w, $h);
         imagealphablending($out, false);
@@ -141,7 +143,12 @@ class ImageData
         for ($y = 0; $y < $h; $y++) {
             for ($x = 0; $x < $w; $x++) {
                 $c = imagecolorat($src, $x, $y);
-                [$r, $g, $b] = [($c >> 16) & 255, ($c >> 8) & 255, $c & 255];
+                [$r, $g, $b, $sa] = [($c >> 16) & 255, ($c >> 8) & 255, $c & 255, ($c >> 24) & 127];
+                if ($sa > 0) {
+                    // a picture that is already see-through: lay it on white first (its clear parts are stored as black)
+                    $k = $sa / 127;
+                    [$r, $g, $b] = [(int) round($r * (1 - $k) + 255 * $k), (int) round($g * (1 - $k) + 255 * $k), (int) round($b * (1 - $k) + 255 * $k)];
+                }
                 $light = min($r, $g, $b);
                 // white paper -> clear; ink keeps its colour, faint edges fade out
                 $alpha = $light >= 215 ? 127 : ($light <= 150 ? 0 : (int) round(($light - 150) / 65 * 127));
@@ -152,8 +159,13 @@ class ImageData
             }
         }
         if ($x1 > $x0 && $y1 > $y0) {
-            $out = imagecrop($out, ['x' => $x0, 'y' => $y0, 'width' => $x1 - $x0 + 1, 'height' => $y1 - $y0 + 1]) ?: $out;
-            imagesavealpha($out, true);
+            [$cw, $ch] = [$x1 - $x0 + 1, $y1 - $y0 + 1];
+            $crop = imagecreatetruecolor($cw, $ch);
+            imagealphablending($crop, false);
+            imagesavealpha($crop, true);
+            imagefill($crop, 0, 0, imagecolorallocatealpha($crop, 255, 255, 255, 127));
+            imagecopy($crop, $out, 0, 0, $x0, $y0, $cw, $ch);
+            $out = $crop;
         }
         ob_start();
         imagepng($out);

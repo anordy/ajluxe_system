@@ -72,7 +72,6 @@
     .pfnote { margin-top: 8px; font-size: 10px; color: #6b6e75; font-style: italic; }
 
     .sign { display: grid; grid-template-columns: 1fr; width: 55%; margin-left: auto; gap: 30px; margin-top: auto; padding-top: 20mm; align-items: end; page-break-inside: avoid; }
-    .sign > div:first-child { border-top: 1.5px solid #16181B; padding-top: 5px; font-size: 10px; color: #444; }
     .sign .stampbox { height: 0; }
     .thanks { text-align: center; font-weight: 800; letter-spacing: 2px; font-size: 12px; margin: 7mm 0 3mm; }
 
@@ -124,11 +123,8 @@
                 <table>
                     <tr><td>Name</td><td><b style="font-size:13px">{{ $doc->insurer_name }}</b></td></tr>
                     @if ($doc->insurer_address)<tr><td>Address</td><td>{{ $doc->insurer_address }}</td></tr>@endif
-                    @if ($doc->insurer_tin)<tr><td>TIN</td><td>{{ $doc->insurer_tin }}</td></tr>@endif
-                    @if ($doc->insurer_vrn)<tr><td>VRN</td><td>{{ $doc->insurer_vrn }}</td></tr>@endif
-                    <tr><td>Vehicle</td><td><span class="plate">{{ $doc->vehicle_reg }}</span>@if ($doc->vehicle) &nbsp;{{ $doc->vehicle }}@endif</td></tr>
+                    <tr><td>Vehicle</td><td><span class="plate">{{ $doc->vehicle_reg }}</span></td></tr>
                     @if ($doc->chassis_no)<tr><td>Chassis / VIN</td><td style="font-family:Consolas,monospace">{{ $doc->chassis_no }}</td></tr>@endif
-                    @if ($doc->insured_name)<tr><td>Insured</td><td>{{ $doc->insured_name }}@if ($doc->insured_phone) · {{ $doc->insured_phone }}@endif</td></tr>@endif
                     @if ($doc->claim_no)<tr><td>Claim no.</td><td><b>{{ $doc->claim_no }}</b></td></tr>@endif
                     @if ($doc->policy_no)<tr><td>Policy no.</td><td>{{ $doc->policy_no }}</td></tr>@endif
                 </table>

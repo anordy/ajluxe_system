@@ -243,11 +243,13 @@ class JobCardTest extends TestCase
         $this->assertSame(Invoice::PARTIAL, $inv->status);
         $this->assertSame(1, $inv->items()->count());
 
-        // items locked, no second invoice
+        // items locked for staff (only someone allowed to edit sales may change an invoiced job); no second invoice
+        $this->as(User::STAFF);
         foreach ([fn () => $this->m->addItem($job->fresh(), ['type' => 'other', 'description' => 'x', 'qty' => 1, 'rate' => 1]),
                   fn () => $this->m->generateInvoice($job->fresh())] as $fn) {
             try { $fn(); $this->fail('Should be blocked'); } catch (BusinessRuleException) {}
         }
+        $this->as(User::ADMIN);
 
         // overpaying is refused; paying the balance settles the invoice
         try { $this->m->recordPayment(null, $inv, 300000, 'Cash'); $this->fail('Overpayment accepted'); } catch (BusinessRuleException) {}

@@ -138,9 +138,14 @@ class JobCard extends Model
     }
 
     /** Items, discount and tax can only change while the job is open and not invoiced. */
+    /** Lines can be changed: open jobs, or invoiced/delivered ones by someone allowed to edit sales. */
     public function isEditable(): bool
     {
-        return ! $this->isClosed() && ! $this->isInvoiced();
+        if ($this->status === self::CANCELLED) {
+            return false;
+        }
+
+        return (! $this->isClosed() && ! $this->isInvoiced()) || (bool) auth()->user()?->allows('sales.edit');
     }
 
     public function badge(): string
