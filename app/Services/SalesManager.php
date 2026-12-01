@@ -78,6 +78,7 @@ class SalesManager
             $invoice = Invoice::create([
                 'number'       => Numbering::next('invoice'),
                 'type'         => 'counter',
+                'sold_via'     => array_key_exists((string) ($sale['sold_via'] ?? ''), \App\Models\WhatsappEnquiry::SOURCES) ? $sale['sold_via'] : null,
                 'customer_id'  => $sale['customer_id'] ?? null,
                 'walk_in_name' => empty($sale['customer_id']) ? (trim((string) ($sale['walk_in_name'] ?? '')) ?: null) : null,
                 'date'         => now()->toDateString(),

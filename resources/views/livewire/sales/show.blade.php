@@ -1,6 +1,6 @@
 @php
     $counter = $inv->isCounter();
-    $channel = $inv->jobCard ? 'Garage job' : ($order ? 'Website order' : 'Shop counter (POS)');
+    $channel = $inv->jobCard ? 'Garage job' : ($order ? 'Website order' : ($inv->soldViaLabel() ? $inv->soldViaLabel().' order' : 'Shop counter (POS)'));
     $cancelled = $inv->status === \App\Models\Invoice::CANCELLED;
     $c = $inv->customer;
 @endphp
@@ -12,7 +12,7 @@
             <div class="mt-2 flex flex-wrap items-center gap-3">
                 <h2 class="font-mono text-2xl font-extrabold text-ink-900">{{ $inv->number }}</h2>
                 <span class="{{ \App\Models\Invoice::STATUS_BADGES[$inv->status] ?? 'badge-gray' }}">{{ \App\Models\Invoice::STATUS_LABELS[$inv->status] ?? ucfirst((string) $inv->status) }}</span>
-                <span class="badge-gray">{{ $channel }}</span>
+                <span class="{{ $inv->sold_via === 'whatsapp' ? 'badge-green' : 'badge-gray' }}">{{ $channel }}</span>
             </div>
             <p class="mt-1 text-sm text-ink-500">{{ $inv->date?->format('l, d M Y') }} · sold by {{ $inv->creator?->name ?? '—' }} · @if ($inv->created_at) recorded {{ $inv->created_at->format('d M Y, H:i') }} @endif</p>
         </div>

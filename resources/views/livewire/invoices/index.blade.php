@@ -16,8 +16,9 @@
             <input type="search" wire:model.live.debounce.300ms="search" class="input pl-9" placeholder="{{ $view === 'payments' ? 'Receipt no, reference, customer…' : 'Invoice no, job no, reg no, customer…' }}">
         </div>
         @if ($view === 'invoices')
-            <select wire:model.live="kind" class="input lg:max-w-[150px]">
+            <select wire:model.live="kind" class="input lg:max-w-[170px]">
                 <option value="">Garage &amp; spare parts</option><option value="garage">Garage</option><option value="counter">Spare parts sales</option>
+                @foreach (\App\Models\WhatsappEnquiry::SOURCES as $k => $label) <option value="{{ $k }}">From {{ $label }}</option> @endforeach
             </select>
             <select wire:model.live="status" class="input lg:max-w-[160px]">
                 <option value="">All invoices</option><option value="unpaid">Unpaid / part paid</option><option value="paid">Paid</option><option value="cancelled">Cancelled</option>

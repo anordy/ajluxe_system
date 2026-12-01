@@ -4,7 +4,7 @@
 <button type="button"
         x-data="{ copied: false,
             async share() {
-                const data = { title: @js($part->name), text: @js($part->name.' — '.money($part->salePrice()).' · '.setting('business_name')), url: @js($url) };
+                const data = { title: @js($part->name), text: @js($part->name.' · '.setting('business_name')), url: @js($url) };
                 window.gtag && gtag('event', 'share', { method: navigator.share ? 'share_menu' : 'copy_link', item_id: @js($part->sku) });
                 if (navigator.share) { try { await navigator.share(data) } catch (e) {} return }
                 try { await navigator.clipboard.writeText(data.url) } catch (e) {

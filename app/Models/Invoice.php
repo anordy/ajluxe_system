@@ -22,7 +22,7 @@ class Invoice extends Model
     public const STATUS_BADGES = [self::UNPAID => 'badge-red', self::PARTIAL => 'badge-amber', self::PAID => 'badge-green', self::CANCELLED => 'badge-gray'];
 
     protected $fillable = [
-        'number', 'type', 'job_card_id', 'customer_id', 'walk_in_name', 'date', 'subtotal', 'discount',
+        'number', 'type', 'sold_via', 'job_card_id', 'customer_id', 'walk_in_name', 'date', 'subtotal', 'discount',
         'tax_amount', 'other_charges', 'grand_total', 'credited', 'paid', 'balance', 'status', 'notes', 'void_reason', 'created_by',
     ];
 
@@ -104,5 +104,11 @@ class Invoice extends Model
     public function scopeActive(Builder $q): Builder
     {
         return $q->where('status', '!=', self::CANCELLED);
+    }
+
+    /** "WhatsApp", "Phone call"… for a sale that did not come from a walk-in customer. */
+    public function soldViaLabel(): ?string
+    {
+        return $this->sold_via ? (WhatsappEnquiry::SOURCES[$this->sold_via] ?? ucfirst($this->sold_via)) : null;
     }
 }

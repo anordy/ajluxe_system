@@ -82,7 +82,7 @@ class ProductPhotosWhatsAppTest extends TestCase
         $this->get(route('shop.product', [$p, $p->slug()]))->assertOk()
             ->assertSee('<meta property="og:image" content="'.url('/storage/share/parts/oil.jpg').'">', false)
             ->assertSee('<meta property="og:type" content="product">', false)
-            ->assertSee('og:title" content="Engine Oil 5W-30 5L — TZS 150,000"', false)
+            ->assertSee('og:title" content="Engine Oil 5W-30 5L"', false)->assertDontSee('og:title" content="Engine Oil 5W-30 5L — TZS', false)
             ->assertSee('twitter:card" content="summary_large_image"', false);
         Storage::disk('public')->assertExists('share/parts/oil.jpg');
         [$w, $h] = getimagesizefromstring(Storage::disk('public')->get('share/parts/oil.jpg'));

@@ -136,6 +136,15 @@
                     @endif
                 </div>
 
+                <div>
+                    <label class="label" for="soldvia">Order came from</label>
+                    <select id="soldvia" wire:model="sold_via" class="input">
+                        <option value="">Walk-in (at the counter)</option>
+                        @foreach (\App\Models\WhatsappEnquiry::SOURCES as $k => $label) <option value="{{ $k }}">{{ $label }}</option> @endforeach
+                    </select>
+                    @if ($enquiryId) <p class="hint mt-1 text-emerald-700">From WhatsApp enquiry #{{ $enquiryId }}: it will be marked as sold.</p> @endif
+                </div>
+
                 <div class="grid grid-cols-2 gap-3">
                     @if ($this->canEditPrice())
                         <div><label class="label">Discount</label><input type="number" step="any" min="0" wire:model.live.debounce.400ms="discount" class="input"></div>

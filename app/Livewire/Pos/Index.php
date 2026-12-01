@@ -28,11 +28,33 @@ class Index extends Component
     public string $reference = '';
     public string $notes = '';
 
+    /** where the order came from ('' = walk-in at the counter) */
+    public string $sold_via = '';
+
+    /** the WhatsApp enquiry this sale answers (opened from WhatsApp Orders) */
+    public ?int $enquiryId = null;
+
     public ?int $lastSaleId = null;
 
     public function mount(): void
     {
         $this->tax_rate = (string) (float) setting('default_tax_rate', 0);
+        $id = (int) request()->query('enquiry');
+        if ($id && ($e = \App\Models\WhatsappEnquiry::where('status', \App\Models\WhatsappEnquiry::NEW)->find($id))) {
+            $this->enquiryId = $e->id;
+            $this->sold_via = 'whatsapp';
+            if ($e->part_id) {
+                $this->add($e->part_id);
+                $key = (string) $e->part_id;
+                if (isset($this->cart[$key]) && (float) $e->qty > 1) {
+                    $this->setQty($key, (float) $e->qty);
+                }
+            }
+            if ($e->shopCustomer) {
+                $match = $e->shopCustomer->phone ? Customer::where('phone', $e->shopCustomer->phone)->first() : null;
+                $match ? $this->customer_id = $match->id : $this->walk_in_name = $e->shopCustomer->name;
+            }
+        }
     }
 
     public function canEditPrice(): bool
@@ -123,7 +145,7 @@ class Index extends Component
 
     public function clear(): void
     {
-        $this->reset(['cart', 'customer_id', 'customerSearch', 'walk_in_name', 'discount', 'paid', 'reference', 'notes', 'search']);
+        $this->reset(['cart', 'customer_id', 'customerSearch', 'walk_in_name', 'discount', 'paid', 'reference', 'notes', 'search', 'sold_via', 'enquiryId']);
         $this->mode = 'Cash';
         $this->tax_rate = (string) (float) setting('default_tax_rate', 0);
     }
@@ -158,6 +180,7 @@ class Index extends Component
             'reference'    => 'nullable|string|max:80',
             'walk_in_name' => 'nullable|string|max:120',
             'notes'        => 'nullable|string|max:500',
+            'sold_via'     => 'nullable|in:'.implode(',', array_keys(\App\Models\WhatsappEnquiry::SOURCES)),
         ]);
         if (! $this->canEditPrice()) {
             $this->discount = '0'; // only managers give discounts or change prices
@@ -177,6 +200,7 @@ class Index extends Component
                     'mode'         => $this->mode,
                     'reference'    => strtoupper(trim($this->reference)),
                     'notes'        => $this->notes,
+                    'sold_via'     => $this->sold_via ?: null,
                 ],
             );
         } catch (BusinessRuleException $e) {
@@ -185,6 +209,11 @@ class Index extends Component
             return;
         }
 
+        if ($this->enquiryId) {
+            \App\Models\WhatsappEnquiry::whereKey($this->enquiryId)->where('status', \App\Models\WhatsappEnquiry::NEW)->update([
+                'status' => \App\Models\WhatsappEnquiry::SOLD, 'invoice_id' => $invoice->id, 'handled_by' => auth()->id(), 'handled_at' => now(),
+            ]);
+        }
         $this->clear();
         $this->lastSaleId = $invoice->id;
         $this->toast("Sale {$invoice->number} completed.");

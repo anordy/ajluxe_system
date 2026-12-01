@@ -47,6 +47,7 @@ Route::name('shop.')->middleware(['shop.host', 'coming.soon', 'shop.locale'])->g
     Route::get('/wishlist', Livewire\Shop\WishlistPage::class)->name('wishlist');
     Route::get('/garage', Livewire\Shop\Garage::class)->name('garage');
     Route::get('/import-for-you', Livewire\Shop\ImportOrder::class)->name('import');
+    Route::post('/whatsapp-tap', \App\Http\Controllers\WhatsappTapController::class)->middleware('throttle:20,1')->name('whatsapp.tap');
 
     Route::middleware('guest:shop')->group(function () {
         Route::get('/account/login', Livewire\Shop\Auth\Login::class)->name('login');
@@ -125,6 +126,7 @@ Route::middleware(['staff.host', 'auth:web'])->group(function () {   // staff lo
 
         // ---- Parts shop (Phase 4) ----
         Route::get('/pos', Livewire\Pos\Index::class)->middleware('perm:pos')->name('pos');
+        Route::get('/whatsapp-orders', Livewire\Whatsapp\Index::class)->middleware('perm:pos,orders')->name('whatsapp.index');
         Route::get('/orders', Livewire\Orders\Index::class)->middleware('perm:orders')->name('orders.index');
         Route::get('/stock', Livewire\Stock\Index::class)->middleware('perm:stock.view,stock.adjust')->name('stock.index');
         Route::middleware('perm:purchases')->group(function () {

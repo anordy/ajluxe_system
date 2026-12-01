@@ -104,6 +104,7 @@ class Index extends Component
                     ->orWhereHas('jobCard', fn ($j) => $j->where('number', 'like', "%{$term}%")
                         ->orWhereHas('vehicle', fn ($v) => $v->where('reg_no', 'like', "%{$term}%")))))
                 ->when(in_array($this->kind, ['garage', 'counter'], true), fn ($q) => $q->where('type', $this->kind))
+                ->when(array_key_exists($this->kind, \App\Models\WhatsappEnquiry::SOURCES), fn ($q) => $q->where('sold_via', $this->kind))
                 ->when($this->status === 'unpaid', fn ($q) => $q->whereIn('status', [Invoice::UNPAID, Invoice::PARTIAL]))
                 ->when(in_array($this->status, [Invoice::PAID, Invoice::CANCELLED], true), fn ($q) => $q->where('status', $this->status))
                 ->when($this->from, fn ($q) => $q->whereDate('date', '>=', $this->from))
