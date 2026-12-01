@@ -272,7 +272,9 @@ class Importer
     private function vehicle(array $d, bool $update, bool $createCustomers): string
     {
         $reg = Vehicle::normalizeReg($this->need($d, 'reg_no', 'Reg no'));
-        $existing = Vehicle::withTrashed()->where('reg_no', $reg)->orWhereRaw("REPLACE(reg_no, ' ', '') = ?", [str_replace(' ', '', $reg)])->first();
+        $existing = Vehicle::isNoPlate($reg)
+            ? ($d['vin'] ? Vehicle::withTrashed()->where('reg_no', Vehicle::NO_PLATE)->where('vin', $d['vin'])->first() : null)   // no plate: match by chassis
+            : Vehicle::withTrashed()->where('reg_no', $reg)->orWhereRaw("REPLACE(reg_no, ' ', '') = ?", [str_replace(' ', '', $reg)])->first();
 
         $values = $this->filled([
             'make' => $d['make'], 'model' => $d['model'], 'year' => $d['year'] !== '' && ctype_digit((string) $d['year']) ? (int) $d['year'] : null,

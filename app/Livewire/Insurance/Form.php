@@ -112,17 +112,27 @@ class Form extends Component
         }
     }
 
-    /** A plate we know fills the car, chassis and owner. */
+    /**
+     * A plate we know fills the car and chassis (from the insurer's copy when there is one)
+     * and the insured owner (from the owner's own record).
+     */
     public function updatedVehicleReg(): void
     {
-        $reg = strtoupper(preg_replace('/\s+/', ' ', trim($this->vehicle_reg)));
+        $reg = Vehicle::normalizeReg($this->vehicle_reg);
         $this->vehicle_reg = $reg;
-        $v = Vehicle::with('customer')->whereRaw("REPLACE(UPPER(reg_no), ' ', '') = ?", [str_replace(' ', '', $reg)])->first();
-        if ($v) {
-            $this->vehicle = $this->vehicle ?: trim($v->make.' '.$v->model.($v->year ? ' ('.$v->year.')' : ''));
-            $this->chassis_no = $this->chassis_no ?: (string) $v->vin;
-            $this->insured_name = $this->insured_name ?: (string) $v->customer?->name;
-            $this->insured_phone = $this->insured_phone ?: (string) $v->customer?->phone;
+        if ($reg === '' || Vehicle::isNoPlate($reg)) {
+            return;                                         // no plate: type the car and chassis by hand
+        }
+        $mine = $this->insurer_customer_id !== '' ? Vehicle::plate($reg)->where('customer_id', (int) $this->insurer_customer_id)->first() : null;
+        $owner = Vehicle::ownerRecord($reg);
+        $car = $mine ?? $owner;
+        if ($car) {
+            $this->vehicle = $this->vehicle ?: trim($car->make.' '.$car->model.($car->year ? ' ('.$car->year.')' : ''));
+            $this->chassis_no = $this->chassis_no ?: (string) $car->vin;
+        }
+        if ($owner && $owner->customer?->type !== 'Insurance') {
+            $this->insured_name = $this->insured_name ?: (string) $owner->customer?->name;
+            $this->insured_phone = $this->insured_phone ?: (string) $owner->customer?->phone;
         }
     }
 
@@ -141,8 +151,8 @@ class Form extends Component
             'insured_name'       => 'nullable|string|max:255',
             'insured_phone'      => 'nullable|string|max:40',
             'vehicle_reg'        => 'required|string|max:20',
+            'chassis_no'         => [Vehicle::isNoPlate($this->vehicle_reg) ? 'required' : 'nullable', 'string', 'max:60'],
             'vehicle'            => 'nullable|string|max:100',
-            'chassis_no'         => 'nullable|string|max:60',
             'labour_charge'      => 'nullable|numeric|min:0',
             'vat_rate'           => 'nullable|numeric|min:0|max:100',
             'notes'              => 'nullable|string|max:1000',
@@ -151,7 +161,7 @@ class Form extends Component
             'lines.*.qty'        => 'required|numeric|min:0.01',
             'lines.*.rate'       => 'required|numeric|min:0',
         ], ['lines.required' => 'Add at least one item.'], [
-            'insurer_name' => 'insurance company', 'vehicle_reg' => 'registration number',
+            'insurer_name' => 'insurance company', 'vehicle_reg' => 'registration number', 'chassis_no' => 'chassis / VIN (needed when there is no plate)',
             'lines.*.description' => 'particulars', 'lines.*.qty' => 'quantity', 'lines.*.rate' => 'price',
         ]);
 
@@ -160,13 +170,14 @@ class Form extends Component
             'date' => $this->date, 'insurer_name' => trim($this->insurer_name), 'insurer_address' => trim($this->insurer_address) ?: null,
             'insurer_tin' => trim($this->insurer_tin) ?: null, 'insurer_vrn' => trim($this->insurer_vrn) ?: null, 'claim_no' => trim($this->claim_no) ?: null, 'policy_no' => trim($this->policy_no) ?: null,
             'insured_name' => trim($this->insured_name) ?: null, 'insured_phone' => trim($this->insured_phone) ?: null,
-            'vehicle_reg' => strtoupper(trim($this->vehicle_reg)), 'vehicle' => trim($this->vehicle) ?: null, 'chassis_no' => trim($this->chassis_no) ?: null,
+            'vehicle_reg' => Vehicle::normalizeReg($this->vehicle_reg), 'vehicle' => trim($this->vehicle) ?: null, 'chassis_no' => trim($this->chassis_no) ?: null,
             'materials_total' => $t['materials'], 'labour_charge' => max(0, (float) $this->labour_charge), 'vat_rate' => (float) $this->vat_rate,
             'vat_amount' => $t['vat'], 'grand_total' => $t['total'], 'notes' => trim($this->notes) ?: null,
         ];
 
         $doc = DB::transaction(function () use (&$data) {
             $data['insurer_customer_id'] = $this->rememberInsurer($data);
+            $this->rememberVehicle($data);
             if ($this->doc) {
                 $doc = $this->doc;
                 if (! $doc->isProforma() && (float) $doc->paid_amount > $data['grand_total']) {
@@ -220,6 +231,28 @@ class Form extends Component
         return $c->id;
     }
 
+    /** Keep the car under the insurance company too, so it is in that insurer's plate list next time. */
+    private function rememberVehicle(array $data): void
+    {
+        $insurerId = $data['insurer_customer_id'];
+        if (Vehicle::isNoPlate($data['vehicle_reg'])) {
+            // no plate: keep it only when the chassis tells it apart, and only once
+            if (! $data['chassis_no'] || Vehicle::where('customer_id', $insurerId)->where('vin', $data['chassis_no'])->exists()) {
+                return;
+            }
+        } elseif (Vehicle::plate($data['vehicle_reg'])->where('customer_id', $insurerId)->exists()
+            || Vehicle::plateProblem($data['vehicle_reg'], $insurerId) !== null) {
+            return;
+        }
+        $from = Vehicle::ownerRecord($data['vehicle_reg']);
+        [$make, $model] = $from ? [$from->make, $from->model] : array_pad(explode(' ', (string) $data['vehicle'], 2), 2, null);
+        Vehicle::create([
+            'customer_id' => $insurerId, 'reg_no' => $data['vehicle_reg'], 'make' => $make, 'model' => $model,
+            'year' => $from?->year, 'fuel_type' => $from?->fuel_type, 'color' => $from?->color, 'vin' => $data['chassis_no'] ?? $from?->vin,
+            'engine_no' => $from?->engine_no, 'notes' => 'Insured car'.($data['insured_name'] ? ' of '.$data['insured_name'] : ''),
+        ]);
+    }
+
     public function render()
     {
         $t = Doc::totals($this->lines, (float) $this->labour_charge, (float) $this->vat_rate);
@@ -228,7 +261,9 @@ class Form extends Component
         return view('livewire.insurance.form', [
             'totals'   => $t,
             'insurers' => \App\Models\Customer::where('type', 'Insurance')->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'vehicles' => Vehicle::with('customer:id,name')->orderBy('reg_no')->limit(1000)->get(['id', 'reg_no', 'make', 'model', 'customer_id']),
+            // the chosen insurer's cars; all cars while no insurer is chosen
+            'vehicles' => Vehicle::with('customer:id,name')->when($this->insurer_customer_id !== '', fn ($q) => $q->where('customer_id', (int) $this->insurer_customer_id))
+                ->orderBy('reg_no')->limit(1000)->get(['id', 'reg_no', 'make', 'model', 'vin', 'customer_id']),
             'from'     => $this->proformaId ? Doc::find($this->proformaId) : null,
         ])->title(ucfirst($title));
     }

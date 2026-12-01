@@ -47,7 +47,7 @@ class Create extends Component
         if ($this->booking_id && ($b = \App\Models\GarageBooking::find($this->booking_id))) {
             $this->complaints = $b->work;
             $this->promised_at = '';
-            $v = $b->plate ? Vehicle::where('reg_no', $b->plate)->first() : null;
+            $v = $b->plate ? Vehicle::ownerRecord($b->plate) : null;
             if ($v) {
                 $this->pickPlate($v->id);
             } elseif ($b->customer_id) {

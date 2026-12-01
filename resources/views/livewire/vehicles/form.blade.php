@@ -34,7 +34,13 @@
 
             <div>
                 <label class="label">Registration number *</label>
-                <input wire:model="form.reg_no" class="input font-mono uppercase" placeholder="T 123 ABC">
+                <input wire:model.live.debounce.400ms="form.reg_no" class="input font-mono uppercase" placeholder="T 123 ABC"
+                       @if (\App\Models\Vehicle::isNoPlate($form['reg_no'] ?? '')) readonly @endif>
+                <label class="mt-1.5 flex items-center gap-2 text-sm text-ink-600">
+                    <input type="checkbox" class="rounded border-ink-300 text-brand-500" @checked(\App\Models\Vehicle::isNoPlate($form['reg_no'] ?? ''))
+                           x-on:change="$wire.set('form.reg_no', $event.target.checked ? '{{ \App\Models\Vehicle::NO_PLATE }}' : '')">
+                    No plate yet (new or unregistered car)
+                </label>
                 @error('form.reg_no') <p class="error">{{ $message }}</p> @enderror
             </div>
             <div>
@@ -70,8 +76,9 @@
                 @error('form.odometer') <p class="error">{{ $message }}</p> @enderror
             </div>
             <div>
-                <label class="label">Chassis / VIN</label>
+                <label class="label">Chassis / VIN @if (\App\Models\Vehicle::isNoPlate($form['reg_no'] ?? '')) * @endif</label>
                 <input wire:model="form.vin" class="input font-mono uppercase">
+                @error('form.vin') <p class="error">{{ $message }}</p> @enderror
             </div>
             <div>
                 <label class="label">Engine number</label>

@@ -36,15 +36,16 @@
                 <div>
                     <label class="label" for="reg">Registration no. *</label>
                     <input id="reg" list="regs" class="input font-mono uppercase" wire:model.blur="vehicle_reg" placeholder="T 426 EJE" autocomplete="off">
-                    <datalist id="regs">@foreach ($vehicles as $v) <option value="{{ $v->reg_no }}">{{ trim($v->make.' '.$v->model) }}@if ($v->customer) · {{ $v->customer->name }}@endif</option> @endforeach</datalist>
+                    <datalist id="regs">@foreach ($vehicles as $v) <option value="{{ $v->reg_no }}">{{ trim($v->make.' '.$v->model) }}@if (! $v->hasPlate() && $v->vin) · chassis {{ $v->vin }}@endif @if ($v->customer) · {{ $v->customer->name }}@endif</option> @endforeach</datalist>
+                    <p class="hint">No plate yet? Type <b>NO PLATE</b> and fill the chassis number.</p>
                     @error('vehicle_reg') <p class="error">{{ $message }}</p> @enderror
                 </div>
                 <div><label class="label" for="veh">Make &amp; model</label><input id="veh" class="input" wire:model="vehicle" placeholder="Subaru Forester SJ"></div>
-                <div class="sm:col-span-2"><label class="label" for="ch">Chassis / VIN</label><input id="ch" class="input font-mono" wire:model="chassis_no"></div>
+                <div class="sm:col-span-2"><label class="label" for="ch">Chassis / VIN</label><input id="ch" class="input font-mono" wire:model="chassis_no">@error('chassis_no')<p class="error">{{ $message }}</p>@enderror</div>
                 <div><label class="label" for="iname">Insured (car owner)</label><input id="iname" class="input" wire:model="insured_name"></div>
                 <div><label class="label" for="iph">Owner's phone</label><input id="iph" class="input" wire:model="insured_phone"></div>
             </div>
-            <p class="mt-3 text-xs text-ink-400">Pick a registered vehicle from the list (or type a new plate). A registered one fills the car, chassis and owner by itself.</p>
+            <p class="mt-3 text-xs text-ink-400">@if ($insurer_customer_id !== '') The list shows {{ $insurer_name }}'s cars ({{ $vehicles->count() }}). @else Choose the insurance company first to see its cars. @endif A new plate is added under the insurer when you save, and the owner's details fill in from their own record.</p>
         </div>
     </div>
 

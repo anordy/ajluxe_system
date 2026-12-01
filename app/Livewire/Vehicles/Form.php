@@ -61,19 +61,28 @@ class Form extends Component
 
         $this->validate([
             'customer_id'    => 'required|exists:customers,id',
-            'form.reg_no'    => ['required', 'string', 'max:30', Rule::unique('vehicles', 'reg_no')->ignore($this->vehicleId)],
+            'form.reg_no'    => ['required', 'string', 'max:30', function ($attr, $value, $fail) {
+                if ($this->customer_id && ($why = Vehicle::plateProblem((string) $value, (int) $this->customer_id, $this->vehicleId))) {
+                    $fail($why);
+                }
+            }],
             'form.make'      => 'nullable|string|max:60',
             'form.model'     => 'nullable|string|max:60',
             'form.year'      => 'nullable|integer|min:1950|max:'.(date('Y') + 1),
             'form.fuel_type' => 'nullable|string|max:20',
             'form.color'     => 'nullable|string|max:30',
-            'form.vin'       => 'nullable|string|max:40',
+            'form.vin'       => [Vehicle::isNoPlate($this->form['reg_no']) ? 'required' : 'nullable', 'string', 'max:40', function ($attr, $value, $fail) {
+                if ($this->customer_id && Vehicle::isNoPlate($this->form['reg_no'])
+                    && ($why = Vehicle::chassisProblem((string) $value, (int) $this->customer_id, $this->vehicleId))) {
+                    $fail($why);
+                }
+            }],
             'form.engine_no' => 'nullable|string|max:40',
             'form.odometer'  => 'nullable|integer|min:0',
             'form.notes'     => 'nullable|string|max:1000',
         ], [
             'customer_id.required' => 'Choose the owner of this vehicle.',
-            'form.reg_no.unique'   => 'This registration number is already in the system.',
+            'form.vin.required'    => 'A car without a plate needs its chassis / VIN number, so we can tell it apart.',
         ]);
 
         $data = collect($this->form)->map(fn ($v) => $v === '' ? null : $v)->all();

@@ -56,12 +56,12 @@
     "src": "node_modules/@fontsource-variable/inter/files/inter-vietnamese-wght-normal.woff2"
   },
   "resources/css/app.css": {
-    "file": "assets/app-DXFjw67n.css",
+    "file": "assets/app-DW3gWNBf.css",
     "src": "resources/css/app.css",
     "isEntry": true
   },
   "resources/css/shop.css": {
-    "file": "assets/shop-DkaGEf5D.css",
+    "file": "assets/shop-BUownXoh.css",
     "src": "resources/css/shop.css",
     "isEntry": true
   },
