@@ -120,34 +120,41 @@ class JobCardTest extends TestCase
         $this->assertSame(1, $job->history()->count());
     }
 
-    public function test_parts_come_out_of_stock_and_go_back(): void
+    public function test_parts_on_job_cards_are_reference_only(): void
     {
         $this->as(User::ADMIN);
         $job = $this->job();
         $oil = $this->part(stock: 10);
 
         $item = $this->m->addItem($job, ['type' => 'part', 'part_id' => $oil->id, 'description' => 'Engine oil', 'qty' => 3, 'rate' => 160000]);
-        $this->assertEquals(7, (float) $oil->fresh()->stock_qty);
-        $this->assertEquals(420000, (float) $item->cost);       // garage cost = 3 × spare-parts selling price
-        $this->assertEquals(300000, (float) $item->stock_cost); // stock cost = 3 × buying price
+        $this->assertEquals(10, (float) $oil->fresh()->stock_qty);   // stock untouched: the shop sells it at the POS
+        $this->assertFalse($item->took_stock);
+        $this->assertNull($item->stock_cost);
+        $this->assertEquals(420000, (float) $item->cost);            // garage cost = 3 × spare-parts selling price
         $this->assertEquals(480000, (float) $job->fresh()->grand_total);
 
         $this->m->updateItem($item, ['qty' => 5]);
-        $this->assertEquals(5, (float) $oil->fresh()->stock_qty);
+        $this->m->addItem($job, ['type' => 'part', 'part_id' => $oil->id, 'description' => 'Engine oil', 'qty' => 50, 'rate' => 160000]); // more than in stock is fine
+        $this->m->removeItem($item->fresh());
+        $this->assertEquals(10, (float) $oil->fresh()->stock_qty);
+        $this->assertSame(0, \App\Models\StockMovement::where('part_id', $oil->id)->where('type', 'job')->count());
+    }
 
-        $this->m->updateItem($item->fresh(), ['qty' => 2]);
+    public function test_old_lines_that_took_stock_still_give_it_back(): void
+    {
+        $this->as(User::ADMIN);
+        $job = $this->job();
+        $oil = $this->part(stock: 10);
+        // a line from before parts became reference-only
+        \App\Models\StockMovement::record($oil, 'job', out: 3, unitCost: 100000, reference: $job, referenceNo: $job->number);
+        $old = $job->items()->create(['type' => 'part', 'part_id' => $oil->id, 'description' => 'Engine oil', 'qty' => 3, 'rate' => 160000,
+            'amount' => 480000, 'cost' => 420000, 'stock_cost' => 300000, 'took_stock' => true]);
+        $this->assertEquals(7, (float) $oil->fresh()->stock_qty);
+
+        $this->m->updateItem($old, ['qty' => 2]);
         $this->assertEquals(8, (float) $oil->fresh()->stock_qty);
-
-        $this->expectException(BusinessRuleException::class);
-        try {
-            $this->m->addItem($job, ['type' => 'part', 'part_id' => $oil->id, 'description' => 'Engine oil', 'qty' => 50, 'rate' => 1]);
-        } finally {
-            $this->assertEquals(8, (float) $oil->fresh()->stock_qty); // nothing taken on failure
-
-            $this->m->removeItem($item->fresh());
-            $this->assertEquals(10, (float) $oil->fresh()->stock_qty);
-            $this->assertEquals(0, (float) $job->fresh()->grand_total);
-        }
+        $this->m->removeItem($old->fresh());
+        $this->assertEquals(10, (float) $oil->fresh()->stock_qty);
     }
 
     public function test_totals_discount_tax_and_profit(): void
@@ -211,22 +218,26 @@ class JobCardTest extends TestCase
         $this->m->changeStatus($job, JobCard::IN_PROGRESS);
     }
 
-    public function test_cancel_returns_parts_and_is_blocked_by_payments(): void
+    public function test_cancel_and_paid_jobs_need_admin(): void
     {
         $this->as(User::ADMIN);
         $job = $this->job();
         $oil = $this->part(stock: 4);
         $this->m->addItem($job, ['type' => 'part', 'part_id' => $oil->id, 'description' => 'Oil', 'qty' => 4, 'rate' => 160000]);
-        $this->assertEquals(0, (float) $oil->fresh()->stock_qty);
+        $this->assertEquals(4, (float) $oil->fresh()->stock_qty);        // reference only
 
         $this->m->changeStatus($job->fresh(), JobCard::CANCELLED, 'Customer left');
         $this->assertSame(JobCard::CANCELLED, $job->fresh()->status);
-        $this->assertEquals(4, (float) $oil->fresh()->stock_qty);
+        $this->assertEquals(4, (float) $oil->fresh()->stock_qty);        // nothing to give back
 
+        // a job with an advance: staff are refused, the admin can cancel it (the advance is taken off)
         $job2 = $this->job();
         $this->m->recordPayment($job2, null, 10000, 'Cash');
-        $this->expectException(BusinessRuleException::class);
-        $this->m->changeStatus($job2->fresh(), JobCard::CANCELLED);
+        $this->as(User::STAFF);
+        try { $this->m->changeStatus($job2->fresh(), JobCard::CANCELLED); $this->fail('Staff cancelled a paid job'); } catch (BusinessRuleException) {}
+        $this->as(User::ADMIN);
+        $this->m->changeStatus($job2->fresh(), JobCard::CANCELLED, 'Wrong customer');
+        $this->assertEquals(0, (float) $job2->payments()->sum('amount'));
     }
 
     public function test_invoice_takes_advance_and_payments_settle_it(): void
@@ -315,21 +326,19 @@ class JobCardTest extends TestCase
             ->call('openAdd', 'part')->call('pickPart', $oil->id)->set('pending.0.qty', '9')
             ->call('openAdd', 'other')->set('other.description', 'Wash')->set('other.rate', '5000')->call('addOther')
             ->call('savePending')
-            ->assertHasErrors('pending')       // not enough stock → nothing saved
-            ->assertCount('pending', 2);
+            ->assertHasNoErrors()              // more than in stock is fine: job card parts are reference only
+            ->assertSet('pending', []);
 
         $job->refresh()->load('items');
-        $this->assertCount(3, $job->items);
-        $this->assertEquals(320000 + 50000 + 30000, (float) $job->grand_total);
-        $this->assertEquals(280000 + 20000, $job->totalCost());   // part cost defaults to the shop's selling price
-        $this->assertEquals(3, (float) $oil->fresh()->stock_qty);
+        $this->assertCount(5, $job->items);
+        $this->assertEquals(5, (float) $oil->fresh()->stock_qty);   // stock untouched
 
         // edit a line in its own dialog
         $partLine = $job->items->firstWhere('type', 'part');
         Livewire::test(Show::class, ['jobCard' => $job])
             ->call('editItem', $partLine->id)->set('line.qty', '1')->call('saveItem')->assertHasNoErrors();
-        $this->assertEquals(4, (float) $oil->fresh()->stock_qty);
-        $this->assertEquals(240000, (float) $job->fresh()->grand_total);
+        $this->assertEquals(5, (float) $oil->fresh()->stock_qty);
+        $this->assertEquals(160000 + 50000 + 30000 + 9 * 140000 + 5000, (float) $job->fresh()->grand_total);
 
         $this->as(User::MECHANIC);
         Livewire::test(Show::class, ['jobCard' => $job])

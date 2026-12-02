@@ -5,6 +5,9 @@
     $hasItems = $job->items->isNotEmpty();
     $balanceDue = $invoice ? (float) $invoice->balance : max(0, (float) $job->grand_total - $paid);
     $canEditPay = \App\Services\JobCardManager::canEditPayments();
+    $cancelNeedsManager = \App\Services\JobCardManager::cancelNeedsManager($job);
+    $canCancel = $job->status !== JobCard::CANCELLED && ($cancelNeedsManager ? $canEditPay : $canPrice);
+    $jobPaid = (float) $job->payments->sum('amount');      // net of any undone payments
 @endphp
 <div class="space-y-6">
     <a href="{{ route('job-cards.index') }}" wire:navigate class="inline-flex items-center gap-1 text-sm font-semibold text-ink-500 hover:text-ink-900">← Job cards</a>
@@ -67,13 +70,18 @@
                     </button>
                 @endforeach
             </div>
-            @if (! $closed && $canPrice)
+            @if ($canCancel)
                 <div class="mt-3 text-right">
                     <button class="text-xs font-semibold text-ink-400 hover:text-brand-600" wire:click="$set('showCancel', true)">Cancel this job card</button>
                 </div>
             @endif
         @else
-            <div class="mt-5 rounded-lg bg-brand-50 px-4 py-3 text-sm font-medium text-brand-700">This job card was cancelled. Parts used on it were returned to stock.</div>
+            @php $why = $job->history->where('to_status', JobCard::CANCELLED)->sortByDesc('id')->first(); @endphp
+            <div class="mt-5 rounded-lg bg-brand-50 px-4 py-3 text-sm text-brand-700">
+                <p class="font-semibold">This job card was cancelled{{ $why?->user ? ' by '.$why->user->name : '' }}{{ $why ? ' on '.$why->created_at->format('d M Y, H:i') : '' }}.</p>
+                @if ($why?->note) <p class="mt-0.5">{{ $why->note }}</p> @endif
+                <p class="mt-0.5 text-xs text-brand-600">Its items, invoice and payments stay below for the record.</p>
+            </div>
         @endif
     </div>
 
@@ -342,7 +350,7 @@
                             <td>
                                 <span class="mr-1 text-[10px] font-bold uppercase tracking-wide text-ink-400">{{ \App\Models\JobCardItem::TYPES[$p['type']] }}</span>
                                 <input wire:model="pending.{{ $i }}.description" class="w-full border-0 bg-transparent p-0 text-sm font-medium focus:ring-0">
-                                @if ($p['type'] === 'part') <div class="text-[11px] {{ (float) $p['qty'] > (float) $p['stock'] ? 'font-bold text-brand-600' : 'text-ink-400' }}">{{ rtrim(rtrim(number_format($p['stock'], 2), '0'), '.') }} {{ $p['unit'] }} in stock
+                                @if ($p['type'] === 'part') <div class="text-[11px] text-ink-400">{{ rtrim(rtrim(number_format($p['stock'], 2), '0'), '.') }} {{ $p['unit'] }} in shop
                                     @if (($p['min'] ?? 0) > 0) · <span class="{{ (float) $p['rate'] < $p['min'] ? 'font-bold text-brand-600' : '' }}">min {{ amount($p['min']) }}</span> @endif</div> @endif
                             </td>
                             <td><input type="number" step="any" min="0" wire:model.live.debounce.400ms="pending.{{ $i }}.qty" class="input px-2 py-1 text-right">
@@ -363,7 +371,7 @@
             </div>
             @error('pending') <p class="error">{{ $message }}</p> @enderror
             @foreach ($errors->getMessages() as $key => $msgs) @if (str_starts_with($key, 'pending.')) <p class="error">Line {{ (int) explode('.', $key)[1] + 1 }}: {{ $msgs[0] }}</p> @endif @endforeach
-            <p class="hint">Parts come out of stock when you save. Part cost defaults to the spare-parts selling price (what the garage pays the shop); use cost on labour/other for outsourced work so profit stays correct.</p>
+            <p class="hint">Parts here are for reference only and don't change stock: sell them to the garage at the POS with <b>Order came from: Garage (job card)</b>. Part cost defaults to the spare-parts selling price (what the garage pays the shop); use cost on labour/other for outsourced work so profit stays correct.</p>
         </div>
         <x-slot:footer>
             @if ($pending) <button type="button" class="mr-auto text-xs font-semibold text-ink-400 hover:text-brand-600" wire:click="clearPending" wire:confirm="Remove all lines from the list?">Clear list</button> @endif
@@ -390,7 +398,7 @@
             </div>
             @error('line.qty') <p class="error">{{ $message }}</p> @enderror
             @error('line.rate') <p class="error">{{ $message }}</p> @enderror
-            @if (($line['type'] ?? '') === 'part') <p class="hint">Changing the quantity takes more parts from stock or returns the difference.</p> @endif
+            @if (($line['type'] ?? '') === 'part') <p class="hint">{{ ($line['took_stock'] ?? false) ? 'This part was taken from stock before: changing the quantity takes more or returns the difference.' : 'For reference only: stock does not change.' }}</p> @endif
         </form>
         <x-slot:footer>
             <button type="button" class="btn-light" @click="open = false">Cancel</button>
@@ -401,8 +409,18 @@
     {{-- ===== cancel ===== --}}
     <x-modal show="showCancel" title="Cancel job card">
         <form wire:submit="confirmCancel" id="cancelForm" class="space-y-3">
-            <p class="text-sm text-ink-600">Parts on this job go back to stock. A job that is invoiced or has an advance payment cannot be cancelled.</p>
-            <div><label class="label">Reason *</label><input wire:model="cancelReason" class="input" placeholder="e.g. Customer took the vehicle elsewhere"></div>
+            <p class="text-sm text-ink-600">Nothing is deleted: the job card, its items and history stay on record, marked <b>Cancelled</b>.</p>
+            @if ($invoice || $jobPaid > 0)
+                <ul class="list-disc space-y-1 rounded-lg bg-amber-50 py-2 pl-8 pr-3 text-sm text-amber-900">
+                    @if ($invoice) <li>Invoice <b>{{ $invoice->number }}</b> will be marked cancelled.</li> @endif
+                    @if ($jobPaid > 0) <li><b>{{ money($jobPaid) }}</b> received will be taken off (a minus entry for each payment), as given back or never received.</li> @endif
+                </ul>
+            @endif
+            <div><label class="label">Reason *</label><input wire:model="cancelReason" class="input" placeholder="e.g. Entered twice by mistake / customer took the car elsewhere"></div>
+            @if ($job->items->where('type', 'part')->where('took_stock', true)->isNotEmpty())
+                <label class="flex items-start gap-2 text-sm"><input type="checkbox" wire:model="cancelReturnParts" class="mt-0.5 rounded border-ink-300 text-brand-600">
+                    <span>Return the parts on this job to stock <span class="block text-xs text-ink-400">Untick if the parts were really used and won't come back.</span></span></label>
+            @endif
             @error('cancelReason') <p class="error">{{ $message }}</p> @enderror
         </form>
         <x-slot:footer>

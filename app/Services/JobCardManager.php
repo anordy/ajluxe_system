@@ -53,6 +53,8 @@ class JobCardManager
 
     /**
      * Add a line. $line = [type, service_id?, part_id?, description, qty, rate, cost?]
+     * Parts are for reference only: they do not move stock. The spare-parts shop sells them to the
+     * garage at the POS ("Order came from: Garage"), so stock comes out once, there.
      */
     public function addItem(JobCard $job, array $line): JobCardItem
     {
@@ -70,12 +72,10 @@ class JobCardManager
             if ($line['type'] === 'part') {
                 $part = Part::findOrFail($line['part_id']);
                 $part->assertPriceAllowed($rate);
-                $this->takeStock($job, $part, $qty);
-                // garage cost = what the spare-parts shop charges (its selling price); stock cost = buying price
+                // garage cost = what the spare-parts shop charges (its selling price)
                 if (! isset($line['cost'])) {
                     $cost = round($qty * (float) $part->selling_price, 2);
                 }
-                $stockCost = round($qty * (float) $part->purchase_price, 2);
             }
 
             $item = $job->items()->create([
@@ -88,6 +88,7 @@ class JobCardManager
                 'amount'      => round($qty * $rate, 2),
                 'cost'        => $cost,
                 'stock_cost'  => $stockCost,
+                'took_stock'  => false,
             ]);
             $this->recalc($job);
             Audit::log('Job Cards', 'ADD ITEM', $job->number, $item->description.' × '.$qty);
@@ -112,7 +113,8 @@ class JobCardManager
             if ($item->type === 'part') {
                 $part = Part::withTrashed()->findOrFail($item->part_id);
                 $part->assertPriceAllowed($rate);
-                if ($diff != 0.0) {
+                // only lines from before parts became reference-only still move stock
+                if ($diff != 0.0 && $item->took_stock) {
                     $diff > 0 ? $this->takeStock($job, $part, $diff) : $this->returnStock($job, $part, -$diff, 'Quantity reduced');
                     $unit = (float) $item->qty > 0 && $item->stock_cost !== null ? (float) $item->stock_cost / (float) $item->qty : (float) $part->purchase_price;
                     $stockCost = round($unit * $qty, 2);
@@ -138,7 +140,7 @@ class JobCardManager
         $this->assertEditable($job);
 
         DB::transaction(function () use ($item, $job) {
-            if ($item->type === 'part' && $item->part_id) {
+            if ($item->type === 'part' && $item->part_id && $item->took_stock) {
                 $this->returnStock($job, Part::withTrashed()->findOrFail($item->part_id), (float) $item->qty, 'Removed from job');
             }
             $item->delete();
@@ -210,6 +212,11 @@ class JobCardManager
         if ($job->status === $to) {
             return;
         }
+        if ($to === JobCard::CANCELLED) {
+            $this->cancel($job, $note);
+
+            return;
+        }
         if ($job->isClosed()) {
             throw new BusinessRuleException('This job card is closed and cannot change status.');
         }
@@ -222,12 +229,6 @@ class JobCardManager
         if ($to === JobCard::DELIVERED && ! $job->isInvoiced()) {
             throw new BusinessRuleException('Generate the invoice before marking the vehicle as delivered.');
         }
-        if ($to === JobCard::CANCELLED) {
-            $this->cancel($job, $note);
-
-            return;
-        }
-
         DB::transaction(function () use ($job, $to, $note) {
             $from = $job->status;
             $job->forceFill(['status' => $to, 'delivered_at' => $to === JobCard::DELIVERED ? now() : $job->delivered_at])->save();
@@ -236,22 +237,55 @@ class JobCardManager
         });
     }
 
-    private function cancel(JobCard $job, ?string $note): void
+    /** Whether cancelling this job needs the admin or a manager (it has an invoice, money or was delivered). */
+    public static function cancelNeedsManager(JobCard $job): bool
     {
-        if ($job->isInvoiced()) {
-            throw new BusinessRuleException('This job is already invoiced and cannot be cancelled.');
+        return $job->isInvoiced() || $job->isClosed() || $job->payments()->exists();
+    }
+
+    /**
+     * Cancel a job card. Nothing is deleted: the job, its items, invoice and payments stay on record.
+     * Its invoice is marked cancelled, money received is taken off with a minus entry (so cash stays right),
+     * and parts go back to stock unless $returnParts is false (e.g. they were really fitted).
+     */
+    public function cancel(JobCard $job, ?string $note, bool $returnParts = true): void
+    {
+        if ($job->status === JobCard::CANCELLED) {
+            throw new BusinessRuleException('This job card is already cancelled.');
         }
-        if ($job->payments()->exists()) {
-            throw new BusinessRuleException('This job has an advance payment. Refund it first, then cancel.');
+        if (self::cancelNeedsManager($job) && ! self::canEditPayments()) {
+            throw new BusinessRuleException('This job card has an invoice or payments. Only the admin or a manager can cancel it.');
         }
-        DB::transaction(function () use ($job, $note) {
-            foreach ($job->items()->where('type', 'part')->get() as $item) {
-                $this->returnStock($job, Part::withTrashed()->findOrFail($item->part_id), (float) $item->qty, 'Job cancelled');
+        $note = trim((string) $note) ?: 'Job cancelled';
+        DB::transaction(function () use ($job, $note, $returnParts) {
+            $parts = $job->items()->where('type', 'part')->where('took_stock', true)->get();   // only lines that took stock
+            if ($returnParts) {
+                foreach ($parts as $item) {
+                    $this->returnStock($job, Part::withTrashed()->findOrFail($item->part_id), (float) $item->qty, 'Job cancelled');
+                }
+            }
+            $taken = 0.0;
+            $invoice = $job->invoice()->lockForUpdate()->first();
+            $payments = Payment::where(fn ($q) => $q->where('job_card_id', $job->id)->when($invoice, fn ($q) => $q->orWhere('invoice_id', $invoice->id)))
+                ->where('amount', '>', 0)->whereNull('reverses_id')->whereDoesntHave('reversal')->get();
+            foreach ($payments as $p) {
+                Payment::create([
+                    'number' => $p->number.'-U', 'invoice_id' => $p->invoice_id, 'reverses_id' => $p->id, 'job_card_id' => $p->job_card_id,
+                    'customer_id' => $p->customer_id, 'date' => now()->toDateString(), 'amount' => -1 * (float) $p->amount,
+                    'mode' => $p->mode, 'reference' => $p->reference, 'note' => 'Job card cancelled: '.$note, 'created_by' => auth()->id(),
+                ]);
+                $taken += (float) $p->amount;
+            }
+            if ($invoice && $invoice->status !== Invoice::CANCELLED) {
+                $invoice->forceFill(['status' => Invoice::CANCELLED, 'paid' => 0, 'balance' => 0, 'void_reason' => 'Job card cancelled: '.$note])->save();
+                Audit::log('Invoices', 'CANCEL', $invoice->number, 'Job '.$job->number.' cancelled: '.$note);
             }
             $from = $job->status;
             $job->forceFill(['status' => JobCard::CANCELLED])->save();
-            $this->log($job, $from, JobCard::CANCELLED, $note ?: 'Job cancelled');
-            Audit::log('Job Cards', 'CANCEL', $job->number, $note);
+            $details = $note.($taken > 0 ? ' · '.money($taken).' taken off' : '')
+                .($parts->isNotEmpty() ? ($returnParts ? ' · parts back to stock' : ' · parts NOT returned to stock') : '');
+            $this->log($job, $from, JobCard::CANCELLED, $details);
+            Audit::log('Job Cards', 'CANCEL', $job->number, $details);
         });
     }
 

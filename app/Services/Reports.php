@@ -117,6 +117,7 @@ class Reports
         // the garage's cost on those lines is the shop's revenue; the shop's cost is the buying price
         $toGarage = DB::table('invoice_items as ii')->join('invoices as i', 'i.id', '=', 'ii.invoice_id')
             ->whereNull('i.deleted_at')->where('i.status', '!=', Invoice::CANCELLED)->where('i.type', 'garage')->whereNotNull('ii.part_id')
+            ->whereNotNull('ii.stock_cost')   // only lines that took stock; reference-only parts are sold at the POS (from Garage)
             ->whereDate('i.date', '>=', $from)->whereDate('i.date', '<=', $to)
             ->selectRaw('sum(ii.cost) as revenue, sum(COALESCE(ii.stock_cost, ii.cost)) as cost')->first();
         $tr = (float) ($toGarage->revenue ?? 0);

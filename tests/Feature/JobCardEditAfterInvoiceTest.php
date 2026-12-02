@@ -38,7 +38,7 @@ class JobCardEditAfterInvoiceTest extends TestCase
         $inv->refresh();
         $this->assertEquals(70000, (float) $inv->grand_total);
         $this->assertSame(3, $inv->items()->count());
-        $this->assertEquals(8, (float) $part->fresh()->stock_qty);
+        $this->assertEquals(10, (float) $part->fresh()->stock_qty);         // job card parts don't move stock
         Livewire::test(Show::class, ['jobCard' => $job->fresh()])->assertSee('You can still change it');
 
         // a payment of 65,000, then the total brought below it: allowed, the invoice shows overpaid

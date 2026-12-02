@@ -36,7 +36,9 @@ class Analytics
         foreach (array_chunk($ids, 500) as $chunk) {
             $online = DB::table('orders')->whereIn('invoice_id', $chunk)->pluck('invoice_id')->flip();
             $lines = DB::table('invoice_items')->whereIn('invoice_id', $chunk)
-                ->selectRaw('invoice_id, CASE WHEN part_id IS NOT NULL THEN 1 ELSE 0 END as is_part, sum(amount) as amount, sum(COALESCE(stock_cost, cost)) as cost, sum(cost) as shop_cost, '
+                ->selectRaw('invoice_id, CASE WHEN part_id IS NOT NULL THEN 1 ELSE 0 END as is_part, sum(amount) as amount, sum(COALESCE(stock_cost, cost)) as cost, '
+                    // parts the shop supplied from stock through the job card (older lines); reference-only parts are sold at the POS
+                    .'sum(CASE WHEN stock_cost IS NOT NULL THEN cost ELSE 0 END) as shop_cost, sum(COALESCE(stock_cost, 0)) as shop_stock, '
                     .'sum(CASE WHEN qty > 0 THEN amount * sourced_qty / qty ELSE 0 END) as src_amount, '
                     .'sum(CASE WHEN qty > 0 THEN COALESCE(stock_cost, cost) * sourced_qty / qty ELSE 0 END) as src_cost')
                 ->groupBy('invoice_id', 'is_part')->get()->groupBy('invoice_id');
@@ -69,7 +71,7 @@ class Analytics
                     'otherRev'  => $otherRev, 'otherProfit' => $otherRev - $otherCost,
                     'srcRev'    => $srcRev, 'srcProfit' => $srcRev - (float) ($parts->src_cost ?? 0),
                     'srcBy'     => ($bySup[$inv->id] ?? collect())->mapWithKeys(fn ($r) => [(int) $r->sup => [(float) $r->rev * $keep, (float) $r->rev * $keep - (float) $r->cost]])->all(),
-                    'partsShop' => $partsShop, 'partsShopProfit' => $partsShop > 0 ? $partsShop - $partsCost : 0,
+                    'partsShop' => $partsShop, 'partsShopProfit' => $partsShop > 0 ? $partsShop - (float) ($parts->shop_stock ?? 0) : 0,
                 ];
             }
         }

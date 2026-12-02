@@ -82,10 +82,10 @@ class ReportsImportTest extends TestCase
 
         $profit = $r->profit($today, $today);
         $this->assertEquals(70000, $profit['rows']['garage']['profit']);     // 210k − 140k (oil at the shop's price)
-        $this->assertEquals(40000, $profit['rows']['to_garage']['profit']);  // shop: 140k − 100k buying price
+        $this->assertEquals(0, $profit['rows']['to_garage']['profit']);      // job card parts are reference only: the shop sells them at the POS
         $this->assertEquals(20000, $profit['rows']['counter']['profit']);    // 50k − 30k
-        $this->assertEquals(130000, $profit['profit']);                      // whole business: counted once
-        $this->assertEquals(60000, $profit['sparesProfit']);
+        $this->assertEquals(90000, $profit['profit']);
+        $this->assertEquals(20000, $profit['sparesProfit']);
 
         $pay = $r->payments($today, $today);
         $this->assertEquals(160000, $pay['totalIn']);
@@ -99,7 +99,7 @@ class ReportsImportTest extends TestCase
         // a return lowers sales and profit
         app(ReturnManager::class)->customerReturn($b['sale'], [$b['filter']->id => 1], 'Wrong');
         $profit = $r->profit($today, $today);
-        $this->assertEquals(130000 - (25000 - 15000), $profit['profit']);
+        $this->assertEquals(90000 - (25000 - 15000), $profit['profit']);
 
         $stock = $r->stock($today, $today);
         $this->assertSame('Oil', $stock['top'][0]['name']);
@@ -120,23 +120,23 @@ class ReportsImportTest extends TestCase
 
         $this->assertEquals(160000, $a['money']);
         $this->assertEquals(['garage' => 110000, 'shop' => 50000, 'online' => 0], $a['moneyBy']);
-        // garage: 210k invoice, 110k profit at buying price, 110k of it paid → 110k × 110/210
-        $this->assertEqualsWithDelta(57619.05, $a['profitBy']['garage'], 0.01);
+        // garage: 210k invoice, 70k profit (oil at the shop's price), 110k of it paid → 70k × 110/210
+        $this->assertEqualsWithDelta(36666.67, $a['profitBy']['garage'], 0.01);
         $this->assertEquals(20000, $a['profitBy']['shop']);           // fully paid counter sale
-        $this->assertEqualsWithDelta(77619.05, $a['profit'], 0.01);
+        $this->assertEqualsWithDelta(56666.67, $a['profit'], 0.01);
         $this->assertEqualsWithDelta(83809.52, $a['partsBy']['garage'], 0.01); // oil fitted, paid share
         $this->assertEquals(50000, $a['partsBy']['shop']);
         $this->assertEquals(100000, $a['owed']['garage']);
-        $this->assertEqualsWithDelta(52380.95, $a['owedProfit'], 0.01);  // the rest arrives with the balance
-        $this->assertEqualsWithDelta(110000 + 20000, $a['profit'] + $a['owedProfit'], 0.01);
+        $this->assertEqualsWithDelta(33333.33, $a['owedProfit'], 0.01);  // the rest arrives with the balance
+        $this->assertEqualsWithDelta(70000 + 20000, $a['profit'] + $a['owedProfit'], 0.01);
 
         // the two businesses on their own: garage pays the shop's price (140k) for the oil
         $g = app(\App\Services\Analytics::class)->summary($today, $today, 'garage');
         $this->assertEquals(110000, $g['money']);
         $this->assertEqualsWithDelta(70000 * 110 / 210, $g['profit'], 0.01);          // 210k − 140k, paid share
         $sp = app(\App\Services\Analytics::class)->summary($today, $today, 'spares');
-        $this->assertEqualsWithDelta(50000 + 140000 * 110 / 210, $sp['money'], 0.01);  // counter + oil supplied (paid share)
-        $this->assertEqualsWithDelta(20000 + 40000 * 110 / 210, $sp['profit'], 0.01);  // counter + shop margin on the oil
+        $this->assertEqualsWithDelta(50000, $sp['money'], 0.01);   // counter only: job card parts are sold to the garage at the POS
+        $this->assertEqualsWithDelta(20000, $sp['profit'], 0.01);
         $this->assertEqualsWithDelta($a['profit'], $g['profit'] + $sp['profit'], 0.01); // together = whole business
         $this->assertSame(['shop', 'online'], array_keys($sp['owed']));
         $this->assertEquals(100000, $g['owedTotal']);

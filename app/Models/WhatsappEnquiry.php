@@ -46,5 +46,6 @@ class WhatsappEnquiry extends Model
         'instagram' => 'Instagram',
         'facebook'  => 'Facebook',
         'referral'  => 'Mechanic / referral',
+        'garage'    => 'Garage (job card)',
     ];
 }

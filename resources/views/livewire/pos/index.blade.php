@@ -138,10 +138,11 @@
 
                 <div>
                     <label class="label" for="soldvia">Order came from</label>
-                    <select id="soldvia" wire:model="sold_via" class="input">
+                    <select id="soldvia" wire:model.live="sold_via" class="input">
                         <option value="">Walk-in (at the counter)</option>
                         @foreach (\App\Models\WhatsappEnquiry::SOURCES as $k => $label) <option value="{{ $k }}">{{ $label }}</option> @endforeach
                     </select>
+                    @if ($sold_via === 'garage') <p class="hint mt-1">Parts for a garage job. Write the job card number (e.g. AJ-2026-0101) in Notes. The job card itself no longer takes stock.</p> @endif
                     @if ($enquiryId) <p class="hint mt-1 text-emerald-700">From WhatsApp enquiry #{{ $enquiryId }}: it will be marked as sold.</p> @endif
                 </div>
 

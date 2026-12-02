@@ -88,6 +88,13 @@ class WhatsappOrdersTest extends TestCase
         $this->assertNull(Invoice::latest('id')->value('sold_via'));
         Livewire::test(Pos::class)->call('add', $p->id)->set('sold_via', 'phone')->call('checkout')->assertHasNoErrors();
         $this->assertSame('phone', Invoice::latest('id')->value('sold_via'));
+        $before = (float) $p->fresh()->stock_qty;
+        Livewire::test(Pos::class)->call('add', $p->id)->set('sold_via', 'garage')->assertSee('Write the job card number')
+            ->call('checkout')->assertHasNoErrors();
+        $inv = Invoice::latest('id')->first();
+        $this->assertSame('garage', $inv->sold_via);
+        $this->assertSame('Garage (job card)', $inv->soldViaLabel());
+        $this->assertEquals($before - 1, (float) $p->fresh()->stock_qty);    // the POS takes the stock, once
         Livewire::test(Pos::class)->call('add', $p->id)->set('sold_via', 'hacker')->call('checkout')->assertHasErrors('sold_via');
     }
 }

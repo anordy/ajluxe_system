@@ -39,6 +39,7 @@ class Show extends Component
 
     // ---- status
     public bool $showCancel = false;
+    public bool $cancelReturnParts = true;
     public string $cancelReason = '';
 
     // ---- details
@@ -232,6 +233,7 @@ class Show extends Component
             'rate'        => (string) (float) $item->rate,
             // the form edits cost per unit for parts, total cost otherwise
             'cost'        => (string) ($item->type === 'part' && $qty > 0 ? round((float) $item->cost / $qty, 2) : (float) $item->cost),
+            'took_stock'  => (bool) $item->took_stock,
         ];
         $this->showEdit = true;
     }
@@ -294,9 +296,14 @@ class Show extends Component
     {
         $this->guardPrice();
         $this->validate(['cancelReason' => 'required|string|min:3|max:200'], [], ['cancelReason' => 'reason']);
-        if ($this->attempt(fn () => $manager->changeStatus($this->job, JobCard::CANCELLED, 'Cancelled: '.trim($this->cancelReason)), 'Job card cancelled. Any parts went back to stock.')) {
+        if (JobCardManager::cancelNeedsManager($this->job)) {
+            abort_unless(JobCardManager::canEditPayments(), 403);
+        }
+        $msg = 'Job card cancelled.'.($this->cancelReturnParts && $this->job->items()->where('took_stock', true)->exists() ? ' Parts taken from stock went back.' : '').' Its history is kept.';
+        if ($this->attempt(fn () => $manager->cancel($this->job, 'Cancelled: '.trim($this->cancelReason), $this->cancelReturnParts), $msg)) {
             $this->showCancel = false;
             $this->cancelReason = '';
+            $this->cancelReturnParts = true;
         }
     }
 

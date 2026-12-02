@@ -9,11 +9,11 @@ class JobCardItem extends Model
 {
     public const TYPES = ['service' => 'Labour', 'part' => 'Part', 'other' => 'Other'];
 
-    protected $fillable = ['job_card_id', 'type', 'service_id', 'part_id', 'description', 'qty', 'rate', 'amount', 'cost', 'stock_cost'];
+    protected $fillable = ['job_card_id', 'type', 'service_id', 'part_id', 'description', 'qty', 'rate', 'amount', 'cost', 'stock_cost', 'took_stock'];
 
     protected function casts(): array
     {
-        return ['qty' => 'decimal:2', 'rate' => 'decimal:2', 'amount' => 'decimal:2', 'cost' => 'decimal:2', 'stock_cost' => 'decimal:2'];
+        return ['qty' => 'decimal:2', 'rate' => 'decimal:2', 'amount' => 'decimal:2', 'cost' => 'decimal:2', 'stock_cost' => 'decimal:2', 'took_stock' => 'boolean'];
     }
 
     public function jobCard(): BelongsTo
