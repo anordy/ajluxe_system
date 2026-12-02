@@ -11,6 +11,9 @@ use Livewire\Component;
 #[Title('Reports')]
 class Index extends Component
 {
+    #[Url(except: 'garage')]
+    public string $business = 'garage';
+
     #[Url(except: 'sales')]
     public string $report = 'sales';
 
@@ -30,10 +33,19 @@ class Index extends Component
 
     public function mount(): void
     {
-        if (! isset(Reports::REPORTS[$this->report])) {
+        $this->business = Reports::business($this->business);
+        if (! in_array($this->report, Reports::FOR_BUSINESS[$this->business], true)) {
             $this->report = 'sales';
         }
         $this->applyRange();
+    }
+
+    public function updatedBusiness(): void
+    {
+        $this->business = Reports::business($this->business);
+        if (! in_array($this->report, Reports::FOR_BUSINESS[$this->business], true)) {
+            $this->report = 'sales';
+        }
     }
 
     public function updatedRange(): void
@@ -78,13 +90,15 @@ class Index extends Component
             [$from, $to] = [$to, $from];
         }
 
+        $b = $this->business;
         $data = match ($this->report) {
-            'sales'       => $reports->sales($from, $to),
-            'profit'      => $reports->profit($from, $to) + ['collected' => app(\App\Services\Analytics::class)->summary($from, $to)],
-            'payments'    => $reports->payments($from, $to),
-            'receivables' => $reports->receivables(),
+            'sales'       => $reports->sales($from, $to, $b),
+            'profit'      => (fn ($p) => $p + ['mine' => Reports::profitFor($p, $b)])($reports->profit($from, $to))
+                + ['collected' => app(\App\Services\Analytics::class)->summary($from, $to, $b)],
+            'payments'    => $reports->payments($from, $to, $b),
+            'receivables' => $reports->receivables($b),
             'payables'    => $reports->payables(),
-            'stock'       => $reports->stock($from, $to),
+            'stock'       => $reports->stock($from, $to, $b),
             'mechanics'   => $reports->mechanics($from, $to),
             'services'    => $reports->services($from, $to),
         };

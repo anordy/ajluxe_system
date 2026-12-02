@@ -26,19 +26,45 @@ class Reports
         'services'    => 'Services & jobs',
     ];
 
+    /** The two businesses, reported on their own, or together. */
+    public const BUSINESSES = ['garage' => 'Garage', 'spares' => 'Spare parts', 'all' => 'Whole business'];
+
+    /** Which reports each business shows, in order. */
+    public const FOR_BUSINESS = [
+        'garage' => ['sales', 'profit', 'payments', 'receivables', 'mechanics', 'services'],
+        'spares' => ['sales', 'profit', 'payments', 'receivables', 'payables', 'stock'],
+        'all'    => ['sales', 'profit', 'payments', 'receivables', 'payables', 'stock', 'mechanics', 'services'],
+    ];
+
+    public static function business(?string $b): string
+    {
+        return isset(self::BUSINESSES[$b]) ? $b : 'all';
+    }
+
+    /** Invoice types of a business: garage = job card invoices, spare parts = counter / online sales. */
+    private static function types(string $b): array
+    {
+        return match ($b) {
+            'garage' => ['garage'],
+            'spares' => ['counter'],
+            default  => ['garage', 'counter'],
+        };
+    }
+
     /** Reports that use the date range (the rest are "as of today"). */
     public const DATED = ['sales', 'profit', 'payments', 'stock', 'mechanics', 'services'];
 
     private function invoices(string $from, string $to)
     {
         return DB::table('invoices')->whereNull('deleted_at')->where('status', '!=', Invoice::CANCELLED)
-            ->whereDate('date', '>=', $from)->whereDate('date', '<=', $to);
+            ->whereDate('sale_date', '>=', $from)->whereDate('sale_date', '<=', $to);   // the day the car came in / the part was sold
     }
 
     // ------------------------------------------------------------------ sales
 
-    public function sales(string $from, string $to): array
+    public function sales(string $from, string $to, string $business = 'all'): array
     {
+        $business = self::business($business);
         $byType = $this->invoices($from, $to)
             ->selectRaw('type, count(*) as n, sum(subtotal) as subtotal, sum(discount) as discount, sum(tax_amount) as tax, sum(grand_total) as total, sum(credited) as credited, sum(balance) as balance')
             ->groupBy('type')->get()->keyBy('type');
@@ -46,7 +72,7 @@ class Reports
         // labour / parts / other split of what was sold
         $lines = DB::table('invoice_items as ii')->join('invoices as i', 'i.id', '=', 'ii.invoice_id')
             ->whereNull('i.deleted_at')->where('i.status', '!=', Invoice::CANCELLED)
-            ->whereDate('i.date', '>=', $from)->whereDate('i.date', '<=', $to)
+            ->whereDate('i.sale_date', '>=', $from)->whereDate('i.sale_date', '<=', $to)
             ->selectRaw("i.type, CASE WHEN ii.part_id IS NOT NULL THEN 'parts' WHEN ii.service_id IS NOT NULL THEN 'labour' ELSE 'other' END as kind, sum(ii.amount) as amount")
             ->groupBy('i.type', 'kind')->get();
 
@@ -66,13 +92,20 @@ class Reports
         $garage = $row('garage');
         $counter = $row('counter');
 
+        // customer returns are spare parts sales coming back
+        $g = $business !== 'spares';
+        $c = $business !== 'garage';
+        $returns = $c ? $returns : 0.0;
+        $total = ($g ? $garage['total'] : 0) + ($c ? $counter['total'] : 0);
+
         return [
             'garage'  => $garage,
             'counter' => $counter,
             'returns' => $returns,
-            'total'   => $garage['total'] + $counter['total'],
-            'net'     => $garage['total'] + $counter['total'] - $returns,
-            'unpaid'  => $garage['balance'] + $counter['balance'],
+            'total'   => $total,
+            'count'   => ($g ? $garage['count'] : 0) + ($c ? $counter['count'] : 0),
+            'net'     => $total - $returns,
+            'unpaid'  => ($g ? $garage['balance'] : 0) + ($c ? $counter['balance'] : 0),
             'daily'   => $this->daily($from, $to),
         ];
     }
@@ -84,8 +117,8 @@ class Reports
         $fmt = $byMonth ? 'Y-m' : 'Y-m-d';
 
         $sums = [];
-        foreach ($this->invoices($from, $to)->get(['date', 'type', 'grand_total']) as $r) {
-            $k = Carbon::parse($r->date)->format($fmt);
+        foreach ($this->invoices($from, $to)->get(['sale_date', 'type', 'grand_total']) as $r) {
+            $k = Carbon::parse($r->sale_date)->format($fmt);
             $sums[$k][$r->type] = ($sums[$k][$r->type] ?? 0) + (float) $r->grand_total;
         }
 
@@ -118,7 +151,7 @@ class Reports
         $toGarage = DB::table('invoice_items as ii')->join('invoices as i', 'i.id', '=', 'ii.invoice_id')
             ->whereNull('i.deleted_at')->where('i.status', '!=', Invoice::CANCELLED)->where('i.type', 'garage')->whereNotNull('ii.part_id')
             ->whereNotNull('ii.stock_cost')   // only lines that took stock; reference-only parts are sold at the POS (from Garage)
-            ->whereDate('i.date', '>=', $from)->whereDate('i.date', '<=', $to)
+            ->whereDate('i.sale_date', '>=', $from)->whereDate('i.sale_date', '<=', $to)
             ->selectRaw('sum(ii.cost) as revenue, sum(COALESCE(ii.stock_cost, ii.cost)) as cost')->first();
         $tr = (float) ($toGarage->revenue ?? 0);
         $tc = (float) ($toGarage->cost ?? 0);
@@ -137,7 +170,7 @@ class Reports
         // what kind of work earns the garage its profit
         $garageMix = DB::table('invoice_items as ii')->join('invoices as i', 'i.id', '=', 'ii.invoice_id')
             ->whereNull('i.deleted_at')->where('i.status', '!=', Invoice::CANCELLED)->where('i.type', 'garage')
-            ->whereDate('i.date', '>=', $from)->whereDate('i.date', '<=', $to)
+            ->whereDate('i.sale_date', '>=', $from)->whereDate('i.sale_date', '<=', $to)
             ->selectRaw("CASE WHEN ii.part_id IS NOT NULL THEN 'Parts' WHEN ii.service_id IS NOT NULL THEN 'Labour' ELSE 'Other' END as kind, sum(ii.amount) as revenue, sum(ii.cost) as cost")
             ->groupBy('kind')->get()
             ->map(fn ($r) => ['kind' => $r->kind, 'revenue' => (float) $r->revenue, 'cost' => (float) $r->cost, 'profit' => (float) $r->revenue - (float) $r->cost])
@@ -156,21 +189,54 @@ class Reports
         ];
     }
 
+    /**
+     * The profit report's figures for one business: its rows and its own totals.
+     * Spare parts = counter sales + parts it supplied to garage jobs from stock − customer returns.
+     */
+    public static function profitFor(array $p, string $business): array
+    {
+        $business = self::business($business);
+        if ($business === 'all') {
+            return ['rows' => $p['rows'], 'revenue' => $p['revenue'], 'cost' => $p['cost'], 'profit' => $p['profit'], 'margin' => $p['margin']];
+        }
+        if ($business === 'garage') {
+            $g = $p['rows']['garage'];
+
+            return ['rows' => ['garage' => $g], 'revenue' => $g['revenue'], 'cost' => $g['cost'], 'profit' => $g['profit'], 'margin' => $g['margin']];
+        }
+        $rows = ['counter' => $p['rows']['counter']];
+        if ($p['rows']['to_garage']['revenue'] > 0) {
+            $rows['to_garage'] = $p['rows']['to_garage'];
+        }
+        $rev = $p['rows']['counter']['revenue'] + $p['rows']['to_garage']['revenue'] - $p['returns']['revenue'];
+        $cost = $p['rows']['counter']['cost'] + $p['rows']['to_garage']['cost'] - $p['returns']['cost'];
+
+        return ['rows' => $rows, 'revenue' => $rev, 'cost' => $cost, 'profit' => $rev - $cost,
+            'margin' => $rev > 0 ? round(($rev - $cost) / $rev * 100, 1) : 0];
+    }
+
     // ------------------------------------------------------------------ money in / out
 
-    public function payments(string $from, string $to): array
+    public function payments(string $from, string $to, string $business = 'all'): array
     {
-        $in = DB::table('payments')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)
-            ->selectRaw('mode, sum(CASE WHEN amount > 0 THEN amount ELSE 0 END) as received, sum(CASE WHEN amount < 0 THEN -amount ELSE 0 END) as refunded, count(*) as n')
-            ->groupBy('mode')->orderByDesc('received')->get()
+        $business = self::business($business);
+        // garage: advances and payments on job card invoices; spare parts: payments on counter / online sales
+        $pay = fn () => DB::table('payments as p')->leftJoin('invoices as i', 'i.id', '=', 'p.invoice_id')
+            ->whereDate('p.date', '>=', $from)->whereDate('p.date', '<=', $to)
+            ->when($business === 'garage', fn ($q) => $q->where(fn ($q) => $q->whereNotNull('p.job_card_id')->orWhere('i.type', 'garage')))
+            ->when($business === 'spares', fn ($q) => $q->whereNull('p.job_card_id')->where('i.type', 'counter'));
+
+        $in = $pay()
+            ->selectRaw('p.mode as mode, sum(CASE WHEN p.amount > 0 THEN p.amount ELSE 0 END) as received, sum(CASE WHEN p.amount < 0 THEN -p.amount ELSE 0 END) as refunded, count(*) as n')
+            ->groupBy('p.mode')->orderByDesc('received')->get()
             ->map(fn ($r) => ['mode' => $r->mode, 'count' => (int) $r->n, 'received' => (float) $r->received, 'refunded' => (float) $r->refunded, 'net' => (float) $r->received - (float) $r->refunded])->all();
 
-        $out = DB::table('supplier_payments')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)
+        // suppliers sell parts, so paying them belongs to the spare parts business
+        $out = $business === 'garage' ? [] : DB::table('supplier_payments')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)
             ->selectRaw('mode, sum(amount) as amount, count(*) as n')->groupBy('mode')->orderByDesc('amount')->get()
             ->map(fn ($r) => ['mode' => $r->mode, 'count' => (int) $r->n, 'amount' => (float) $r->amount])->all();
 
-        $days = DB::table('payments')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)
-            ->selectRaw('date(date) as d, sum(amount) as amount')->groupBy('d')->orderBy('d')->get()
+        $days = $pay()->selectRaw('date(p.date) as d, sum(p.amount) as amount')->groupBy('d')->orderBy('d')->get()
             ->map(fn ($r) => ['date' => $r->d, 'amount' => (float) $r->amount])->all();
 
         $totalIn = array_sum(array_column($in, 'net'));
@@ -189,23 +255,27 @@ class Reports
         $b['total'] += $amount;
     }
 
-    public function receivables(): array
+    public function receivables(string $business = 'all'): array
     {
+        $business = self::business($business);
         $blank = ['d30' => 0, 'd60' => 0, 'd90' => 0, 'older' => 0, 'total' => 0];
         $customers = [];
         $all = $blank;
 
-        $open = Invoice::with('customer:id,name,phone,opening_balance')->active()->where('balance', '>', 0.009)->get();
+        $open = Invoice::with('customer:id,name,phone,opening_balance')->active()->where('balance', '>', 0.009)
+            ->whereIn('type', self::types($business))->get();
         foreach ($open as $inv) {
             $key = $inv->customer_id ?: 'walkin-'.$inv->id;
-            $customers[$key] ??= ['name' => $inv->customerName(), 'phone' => $inv->customer?->phone, 'invoices' => 0, 'oldest' => $inv->date] + $blank;
+            $customers[$key] ??= ['name' => $inv->customerName(), 'phone' => $inv->customer?->phone, 'invoices' => 0, 'oldest' => $inv->sale_date ?? $inv->date] + $blank;
             $customers[$key]['invoices']++;
-            $customers[$key]['oldest'] = min($customers[$key]['oldest'], $inv->date);
-            $this->aging($inv->date, (float) $inv->balance, $customers[$key]);
-            $this->aging($inv->date, (float) $inv->balance, $all);
+            // debts age from the day the car came in / the part was sold
+            $since = $inv->sale_date ?? $inv->date;
+            $customers[$key]['oldest'] = min($customers[$key]['oldest'], $since);
+            $this->aging($since, (float) $inv->balance, $customers[$key]);
+            $this->aging($since, (float) $inv->balance, $all);
         }
-        // opening balances brought from the old system count as "older"
-        foreach (DB::table('customers')->whereNull('deleted_at')->where('opening_balance', '>', 0)->get(['id', 'name', 'phone', 'opening_balance']) as $c) {
+        // opening balances brought from the old system count as "older" (not split by business: whole business only)
+        foreach ($business !== 'all' ? [] : DB::table('customers')->whereNull('deleted_at')->where('opening_balance', '>', 0)->get(['id', 'name', 'phone', 'opening_balance']) as $c) {
             $customers[$c->id] ??= ['name' => $c->name, 'phone' => $c->phone, 'invoices' => 0, 'oldest' => null] + $blank;
             $customers[$c->id]['older'] += (float) $c->opening_balance;
             $customers[$c->id]['total'] += (float) $c->opening_balance;
@@ -241,8 +311,9 @@ class Reports
 
     // ------------------------------------------------------------------ stock
 
-    public function stock(string $from, string $to): array
+    public function stock(string $from, string $to, string $business = 'all'): array
     {
+        $business = self::business($business);
         $byCategory = DB::table('parts')->whereNull('deleted_at')->where('is_active', true)
             ->selectRaw("COALESCE(NULLIF(category, ''), 'Uncategorised') as category, count(*) as items, sum(CASE WHEN stock_qty > 0 THEN stock_qty ELSE 0 END) as qty, sum(CASE WHEN stock_qty > 0 THEN stock_qty * purchase_price ELSE 0 END) as cost_value, sum(CASE WHEN stock_qty > 0 THEN stock_qty * selling_price ELSE 0 END) as sell_value")
             ->groupBy('category')->orderByDesc('cost_value')->get()
@@ -250,8 +321,8 @@ class Reports
 
         // best sellers across garage + counter (net of nothing — returns shown separately)
         $top = DB::table('invoice_items as ii')->join('invoices as i', 'i.id', '=', 'ii.invoice_id')->join('parts as p', 'p.id', '=', 'ii.part_id')
-            ->whereNull('i.deleted_at')->where('i.status', '!=', Invoice::CANCELLED)
-            ->whereDate('i.date', '>=', $from)->whereDate('i.date', '<=', $to)
+            ->whereNull('i.deleted_at')->where('i.status', '!=', Invoice::CANCELLED)->whereIn('i.type', self::types($business))
+            ->whereDate('i.sale_date', '>=', $from)->whereDate('i.sale_date', '<=', $to)
             ->selectRaw('p.id, p.sku, p.name, p.unit, p.stock_qty, sum(ii.qty) as qty, sum(ii.amount) as revenue, sum(ii.cost) as cost')
             ->groupBy('p.id', 'p.sku', 'p.name', 'p.unit', 'p.stock_qty')->orderByDesc('revenue')->limit(20)->get()
             ->map(fn ($r) => ['sku' => $r->sku, 'name' => $r->name, 'unit' => $r->unit, 'stock' => (float) $r->stock_qty, 'qty' => (float) $r->qty,
@@ -285,13 +356,13 @@ class Reports
         // jobs invoiced in the period, credited to the job's mechanic
         $rows = DB::table('invoices as i')->join('job_cards as j', 'j.id', '=', 'i.job_card_id')->leftJoin('mechanics as m', 'm.id', '=', 'j.mechanic_id')
             ->whereNull('i.deleted_at')->where('i.status', '!=', Invoice::CANCELLED)->where('i.type', 'garage')
-            ->whereDate('i.date', '>=', $from)->whereDate('i.date', '<=', $to)
+            ->whereDate('i.sale_date', '>=', $from)->whereDate('i.sale_date', '<=', $to)
             ->selectRaw("COALESCE(m.name, 'Not assigned') as name, j.mechanic_id, count(*) as jobs, sum(i.grand_total) as value")
             ->groupBy('name', 'j.mechanic_id')->get()->keyBy('mechanic_id');
 
         $labour = DB::table('invoice_items as ii')->join('invoices as i', 'i.id', '=', 'ii.invoice_id')->join('job_cards as j', 'j.id', '=', 'i.job_card_id')
             ->whereNull('i.deleted_at')->where('i.status', '!=', Invoice::CANCELLED)->whereNotNull('ii.service_id')
-            ->whereDate('i.date', '>=', $from)->whereDate('i.date', '<=', $to)
+            ->whereDate('i.sale_date', '>=', $from)->whereDate('i.sale_date', '<=', $to)
             ->selectRaw('j.mechanic_id, sum(ii.amount) as labour, sum(CASE WHEN ii.qty > 0 THEN ii.qty ELSE 0 END) as hours')
             ->groupBy('j.mechanic_id')->get()->keyBy('mechanic_id');
 
@@ -311,7 +382,7 @@ class Reports
     {
         $top = DB::table('invoice_items as ii')->join('invoices as i', 'i.id', '=', 'ii.invoice_id')->join('services as s', 's.id', '=', 'ii.service_id')
             ->whereNull('i.deleted_at')->where('i.status', '!=', Invoice::CANCELLED)
-            ->whereDate('i.date', '>=', $from)->whereDate('i.date', '<=', $to)
+            ->whereDate('i.sale_date', '>=', $from)->whereDate('i.sale_date', '<=', $to)
             ->selectRaw('s.name, s.pricing, count(*) as times, sum(ii.qty) as qty, sum(ii.amount) as revenue')
             ->groupBy('s.id', 's.name', 's.pricing')->orderByDesc('revenue')->limit(20)->get()
             ->map(fn ($r) => ['name' => $r->name, 'hourly' => $r->pricing === 'hourly', 'times' => (int) $r->times, 'qty' => (float) $r->qty, 'revenue' => (float) $r->revenue])->all();
@@ -333,7 +404,7 @@ class Reports
     {
         return DB::table('invoice_items as ii')->join('invoices as i', 'i.id', '=', 'ii.invoice_id')->join('services as s', 's.id', '=', 'ii.service_id')
             ->whereNull('i.deleted_at')->where('i.status', '!=', Invoice::CANCELLED)
-            ->whereDate('i.date', '>=', $from)->whereDate('i.date', '<=', $to)
+            ->whereDate('i.sale_date', '>=', $from)->whereDate('i.sale_date', '<=', $to)
             ->selectRaw('s.name, count(*) as times, sum(ii.amount) as revenue')
             ->groupBy('s.id', 's.name')->orderByDesc('times')->orderByDesc('revenue')->limit($limit)->get()
             ->map(fn ($r) => ['name' => $r->name, 'times' => (int) $r->times, 'revenue' => (float) $r->revenue])->all();
@@ -342,34 +413,41 @@ class Reports
     // ------------------------------------------------------------------ CSV
 
     /** Flat rows for CSV export: first row is the header. */
-    public function csv(string $report, string $from, string $to): array
+    public function csv(string $report, string $from, string $to, string $business = 'all'): array
     {
         $r = fn ($n) => round((float) $n, 2);
+        $b = self::business($business);
+        $g = $b !== 'spares';
+        $c = $b !== 'garage';
 
         return match ($report) {
             'sales' => array_merge(
-                [['Date', 'Garage', 'Spare parts', 'Total']],
-                array_map(fn ($d) => [$d['date'], $r($d['garage']), $r($d['counter']), $r($d['garage'] + $d['counter'])], $this->sales($from, $to)['daily'])
+                [array_merge(['Date'], $g ? ['Garage'] : [], $c ? ['Spare parts'] : [], $b === 'all' ? ['Total'] : [])],
+                array_map(fn ($d) => array_merge([$d['date']], $g ? [$r($d['garage'])] : [], $c ? [$r($d['counter'])] : [],
+                    $b === 'all' ? [$r($d['garage'] + $d['counter'])] : []), $this->sales($from, $to, $b)['daily'])
             ),
-            'profit' => (function () use ($from, $to, $r) {
+            'profit' => (function () use ($from, $to, $r, $b, $c) {
                 $p = $this->profit($from, $to);
+                $t = self::profitFor($p, $b);
                 $rows = [['Source', 'Revenue (excl. tax)', 'Cost', 'Profit', 'Margin %']];
-                foreach ($p['rows'] as $row) {
+                foreach ($t['rows'] as $row) {
                     $rows[] = [$row['label'], $r($row['revenue']), $r($row['cost']), $r($row['profit']), $row['margin']];
                 }
-                $rows[] = ['Customer returns', -$r($p['returns']['revenue']), -$r($p['returns']['cost']), -$r($p['returns']['revenue'] - $p['returns']['cost']), ''];
-                $rows[] = ['TOTAL', $r($p['revenue']), $r($p['cost']), $r($p['profit']), $p['margin']];
+                if ($c) {
+                    $rows[] = ['Customer returns', -$r($p['returns']['revenue']), -$r($p['returns']['cost']), -$r($p['returns']['revenue'] - $p['returns']['cost']), ''];
+                }
+                $rows[] = ['TOTAL', $r($t['revenue']), $r($t['cost']), $r($t['profit']), $t['margin']];
 
                 return $rows;
             })(),
             'payments' => array_merge(
                 [['Direction', 'Mode', 'Count', 'Received / paid', 'Refunded', 'Net']],
-                array_map(fn ($m) => ['In (customers)', $m['mode'], $m['count'], $r($m['received']), $r($m['refunded']), $r($m['net'])], $this->payments($from, $to)['in']),
-                array_map(fn ($m) => ['Out (suppliers)', $m['mode'], $m['count'], $r($m['amount']), '', -$r($m['amount'])], $this->payments($from, $to)['out'])
+                array_map(fn ($m) => ['In (customers)', $m['mode'], $m['count'], $r($m['received']), $r($m['refunded']), $r($m['net'])], $this->payments($from, $to, $b)['in']),
+                array_map(fn ($m) => ['Out (suppliers)', $m['mode'], $m['count'], $r($m['amount']), '', -$r($m['amount'])], $this->payments($from, $to, $b)['out'])
             ),
             'receivables' => array_merge(
                 [['Customer', 'Phone', 'Invoices', '0-30 days', '31-60 days', '61-90 days', 'Over 90 days', 'Total owed']],
-                array_map(fn ($c) => [$c['name'], $c['phone'], $c['invoices'], $r($c['d30']), $r($c['d60']), $r($c['d90']), $r($c['older']), $r($c['total'])], $this->receivables()['rows'])
+                array_map(fn ($c) => [$c['name'], $c['phone'], $c['invoices'], $r($c['d30']), $r($c['d60']), $r($c['d90']), $r($c['older']), $r($c['total'])], $this->receivables($b)['rows'])
             ),
             'payables' => array_merge(
                 [['Supplier', 'Phone', 'Orders', '0-30 days', '31-60 days', '61-90 days', 'Over 90 days', 'Total owed']],
@@ -377,7 +455,7 @@ class Reports
             ),
             'stock' => array_merge(
                 [['SKU', 'Part', 'Qty sold', 'Revenue', 'Profit', 'In stock now']],
-                array_map(fn ($p) => [$p['sku'], $p['name'], $p['qty'], $r($p['revenue']), $r($p['profit']), $p['stock']], $this->stock($from, $to)['top'])
+                array_map(fn ($p) => [$p['sku'], $p['name'], $p['qty'], $r($p['revenue']), $r($p['profit']), $p['stock']], $this->stock($from, $to, $b)['top'])
             ),
             'mechanics' => array_merge(
                 [['Mechanic', 'Jobs invoiced', 'Job value', 'Labour', 'Open jobs now']],

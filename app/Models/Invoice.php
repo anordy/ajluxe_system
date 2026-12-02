@@ -26,10 +26,25 @@ class Invoice extends Model
         'tax_amount', 'other_charges', 'grand_total', 'credited', 'paid', 'balance', 'status', 'notes', 'void_reason', 'created_by',
     ];
 
+    /**
+     * sale_date = the day the sale counts in reports: the day the car came in for a garage job,
+     * the invoice date otherwise. Payments keep their own dates.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Invoice $inv) {
+            if (! $inv->sale_date || $inv->isDirty('job_card_id')) {
+                $in = $inv->job_card_id ? JobCard::whereKey($inv->job_card_id)->value('received_at') : null;
+                $inv->sale_date = $in ? \Illuminate\Support\Carbon::parse($in)->toDateString() : ($inv->date ?? now())->toDateString();
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
             'date'        => 'date',
+            'sale_date'   => 'date',
             'subtotal'    => 'decimal:2',
             'discount'    => 'decimal:2',
             'tax_amount'  => 'decimal:2',

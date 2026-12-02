@@ -2,11 +2,25 @@
     use App\Services\Reports;
     $fmt = fn ($n) => rtrim(rtrim(number_format((float) $n, 2), '0'), '.');
     $stat = fn ($label, $value, $sub = null, $tone = '') => compact('label', 'value', 'sub', 'tone');
+    $isG = $business !== 'spares';      // show garage figures
+    $isS = $business !== 'garage';      // show spare parts figures
+    $bizLabel = Reports::BUSINESSES[$business];
 @endphp
 <div class="space-y-5">
+    {{-- business picker --}}
+    <div class="grid grid-cols-3 gap-2 rounded-xl bg-ink-100 p-1 sm:max-w-xl print:hidden" role="tablist" aria-label="Business">
+        @foreach (['garage' => ['Garage', '#2a78d6'], 'spares' => ['Spare parts', '#eb6834'], 'all' => ['Whole business', '#1f2937']] as $k => [$label, $dot])
+            <button type="button" role="tab" aria-selected="{{ $business === $k ? 'true' : 'false' }}" wire:click="$set('business', @js($k))"
+                    class="flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold transition {{ $business === $k ? 'bg-white text-ink-900 shadow-sm' : 'text-ink-500 hover:text-ink-800' }}">
+                <span class="h-2.5 w-2.5 rounded-full" style="background: {{ $dot }}"></span>{{ $label }}
+            </button>
+        @endforeach
+    </div>
+
     {{-- report picker --}}
     <div class="flex gap-2 overflow-x-auto pb-1 print:hidden">
-        @foreach (Reports::REPORTS as $key => $label)
+        @foreach (Reports::FOR_BUSINESS[$business] as $key)
+            @php $label = $business !== 'all' && $key === 'receivables' ? 'Customers owing' : Reports::REPORTS[$key]; @endphp
             <button wire:click="$set('report', @js($key))"
                     class="shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition {{ $report === $key ? 'bg-ink-900 text-white' : 'bg-white text-ink-600 ring-1 ring-ink-100 hover:bg-ink-50' }}">{{ $label }}</button>
         @endforeach
@@ -25,13 +39,13 @@
             <p class="text-sm text-ink-500">As of today, {{ now()->format('d M Y') }}</p>
         @endif
         <div class="flex gap-2 lg:ml-auto">
-            <a href="{{ route('reports.export', ['report' => $report, 'from' => $fromDate, 'to' => $toDate]) }}" class="btn-light"><x-icon name="download" class="h-4 w-4" /> Export CSV</a>
+            <a href="{{ route('reports.export', ['report' => $report, 'business' => $business, 'from' => $fromDate, 'to' => $toDate]) }}" class="btn-light"><x-icon name="download" class="h-4 w-4" /> Export CSV</a>
             <button onclick="window.print()" class="btn-light"><x-icon name="printer" class="h-4 w-4" /> Print</button>
         </div>
     </div>
 
     <div class="hidden print:block">
-        <h1 class="text-xl font-extrabold">{{ setting('business_name') }} — {{ Reports::REPORTS[$report] }}</h1>
+        <h1 class="text-xl font-extrabold">{{ setting('business_name') }} — {{ $bizLabel }}: {{ Reports::REPORTS[$report] }}</h1>
         <p class="text-sm">{{ $dated ? $period : 'As of '.now()->format('d M Y') }} · printed {{ now()->format('d M Y H:i') }}</p>
     </div>
 
@@ -39,31 +53,48 @@
     {{-- =============================================================== SALES --}}
     @if ($report === 'sales')
         @php $g = $data['garage']; $c = $data['counter']; @endphp
+        @php
+            $tiles = match ($business) {
+                'garage' => [
+                    $stat('Garage sales', money($g['total']), $g['count'].' job invoices'),
+                    $stat('Labour', money($g['labour'])),
+                    $stat('Parts fitted', money($g['parts']), $g['other'] ? 'Other: '.money($g['other']) : null),
+                ],
+                'spares' => [
+                    $stat('Spare parts sales', money($c['total']), $c['count'].' sales'),
+                    $stat('Returns', $data['returns'] ? '− '.money($data['returns']) : money(0)),
+                    $stat('Net sales', money($data['net'])),
+                ],
+                default => [
+                    $stat('Total sales', money($data['total']), $data['count'].' invoices'),
+                    $stat('Garage', money($g['total']), $g['count'].' job invoices'),
+                    $stat('Spare parts', money($c['total']), $c['count'].' sales'),
+                ],
+            };
+            $tiles[] = $stat('Still unpaid from these', money($data['unpaid']), $business === 'all' && $data['returns'] ? 'Returns: − '.money($data['returns']) : null, $data['unpaid'] > 0 ? 'text-brand-600' : '');
+        @endphp
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            @foreach ([
-                $stat('Total sales', money($data['total']), ($g['count'] + $c['count']).' invoices'),
-                $stat('Garage', money($g['total']), $g['count'].' job invoices'),
-                $stat('Spare parts', money($c['total']), $c['count'].' sales'),
-                $stat('Still unpaid from these', money($data['unpaid']), $data['returns'] ? 'Returns: − '.money($data['returns']) : null, $data['unpaid'] > 0 ? 'text-brand-600' : ''),
-            ] as $s)
+            @foreach ($tiles as $s)
                 <div class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide text-ink-400">{{ $s['label'] }}</p><p class="mt-1 text-2xl font-extrabold {{ $s['tone'] }}">{{ $s['value'] }}</p>@if ($s['sub']) <p class="text-xs text-ink-400">{{ $s['sub'] }}</p> @endif</div>
             @endforeach
         </div>
         <div class="card p-5">
             <h3 class="card-title mb-4">Sales by {{ count($data['daily']) && strlen($data['daily'][0]['date']) === 7 ? 'month' : 'day' }} — {{ $period }}</h3>
-            <x-column-chart :data="$data['daily']" />
+            <x-column-chart :data="$data['daily']" :series="array_filter(['garage' => $isG ? 'Garage' : null, 'counter' => $isS ? 'Spare parts' : null])" />
         </div>
         <div class="card overflow-hidden">
             <div class="card-header"><h3 class="card-title">Breakdown</h3></div>
             <table class="table">
                 <thead><tr><th></th><th class="text-right">Labour</th><th class="text-right">Parts</th><th class="text-right">Other</th><th class="text-right">Discount</th><th class="text-right">Tax</th><th class="text-right">Total</th></tr></thead>
                 <tbody>
-                @foreach (['Garage' => $g, 'Spare parts' => $c] as $label => $row)
+                @foreach (array_filter(['Garage' => $isG ? $g : null, 'Spare parts' => $isS ? $c : null]) as $label => $row)
                     <tr><td class="font-semibold">{{ $label }}</td><td class="text-right">{{ amount($row['labour']) }}</td><td class="text-right">{{ amount($row['parts']) }}</td><td class="text-right">{{ amount($row['other']) }}</td>
                         <td class="text-right">− {{ amount($row['discount']) }}</td><td class="text-right">{{ amount($row['tax']) }}</td><td class="text-right font-bold">{{ amount($row['total']) }}</td></tr>
                 @endforeach
+                @if ($business === 'all')
                 <tr class="bg-ink-50"><td class="font-bold">Total</td><td class="text-right font-semibold">{{ amount($g['labour'] + $c['labour']) }}</td><td class="text-right font-semibold">{{ amount($g['parts'] + $c['parts']) }}</td><td class="text-right font-semibold">{{ amount($g['other'] + $c['other']) }}</td>
                     <td class="text-right">− {{ amount($g['discount'] + $c['discount']) }}</td><td class="text-right">{{ amount($g['tax'] + $c['tax']) }}</td><td class="text-right font-extrabold">{{ amount($data['total']) }}</td></tr>
+                @endif
                 @if ($data['returns'] > 0)
                     <tr><td>Customer returns (credit notes)</td><td colspan="5"></td><td class="text-right">− {{ amount($data['returns']) }}</td></tr>
                     <tr><td class="font-bold">Net sales</td><td colspan="5"></td><td class="text-right font-extrabold">{{ amount($data['net']) }}</td></tr>
@@ -74,41 +105,31 @@
 
     {{-- =============================================================== PROFIT --}}
     @elseif ($report === 'profit')
-        @php $c = $data['collected']; @endphp
-        <div class="card p-5">
-            <h3 class="card-title">Profit collected</h3>
-            <p class="mb-4 mt-0.5 text-xs text-ink-400">Counted when customers pay. Each payment brings in its share of the invoice's profit; unpaid invoices add nothing until they are paid.</p>
-            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                <div><p class="text-xs text-ink-400">Money collected</p><p class="text-xl font-extrabold tabular-nums">{{ money($c['money']) }}</p></div>
-                <div><p class="text-xs text-ink-400">Profit collected</p><p class="text-xl font-extrabold tabular-nums {{ $c['profit'] < 0 ? 'text-brand-600' : '' }}">{{ money($c['profit']) }}</p><p class="text-xs text-ink-400">{{ $c['margin'] }}%</p></div>
-                @foreach (\App\Services\Analytics::CHANNELS as $k => $label)
-                    <div><p class="text-xs text-ink-400">{{ $label }}</p><p class="text-lg font-bold tabular-nums">{{ money($c['profitBy'][$k]) }}</p><p class="text-xs text-ink-400">from {{ money($c['moneyBy'][$k]) }}</p></div>
-                @endforeach
-            </div>
-            <p class="hint mt-4">Still to collect: {{ money($c['owedTotal']) }}, holding {{ money($c['owedProfit']) }} profit.</p>
-        </div>
-        <h3 class="pt-2 text-sm font-semibold text-ink-500">Earned on invoices dated in this period (paid or not)</h3>
+        @php $c = $data['collected']; $mine = $data['mine']; @endphp
+        <div class="rounded-lg bg-ink-50 px-4 py-3 text-sm text-ink-600">Profit, sales and debts are counted on the day <b>{{ $business === 'spares' ? 'the part was sold' : ($business === 'garage' ? 'the car came in' : 'the car came in (garage) or the part was sold (spare parts)') }}</b>, even if the money comes later. Payments are counted on the day they are paid.</div>
+        <h3 class="pt-2 text-sm font-semibold text-ink-500">Profit earned in this period (paid or not)</h3>
         <div class="grid gap-4 sm:grid-cols-3">
-            <div class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Revenue (excl. tax)</p><p class="mt-1 text-2xl font-extrabold">{{ money($data['revenue']) }}</p></div>
-            <div class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Cost of parts &amp; outside work</p><p class="mt-1 text-2xl font-extrabold">{{ money($data['cost']) }}</p></div>
-            <div class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Gross profit</p><p class="mt-1 text-2xl font-extrabold {{ $data['profit'] < 0 ? 'text-brand-600' : '' }}">{{ money($data['profit']) }}</p><p class="text-xs text-ink-400">{{ $data['margin'] }}% margin</p></div>
+            <div class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Revenue (excl. tax)</p><p class="mt-1 text-2xl font-extrabold">{{ money($mine['revenue']) }}</p></div>
+            <div class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide text-ink-400">{{ $business === 'spares' ? 'Cost of parts (buying price)' : 'Cost of parts & outside work' }}</p><p class="mt-1 text-2xl font-extrabold">{{ money($mine['cost']) }}</p></div>
+            <div class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Gross profit</p><p class="mt-1 text-2xl font-extrabold {{ $mine['profit'] < 0 ? 'text-brand-600' : '' }}">{{ money($mine['profit']) }}</p><p class="text-xs text-ink-400">{{ $mine['margin'] }}% margin</p></div>
         </div>
         <div class="grid gap-6 lg:grid-cols-2">
             <div class="card overflow-hidden">
-                <div class="card-header"><h3 class="card-title">By business</h3></div>
+                <div class="card-header"><h3 class="card-title">{{ $business === 'all' ? 'By business' : 'Where the profit comes from' }}</h3></div>
                 <table class="table">
                     <thead><tr><th></th><th class="text-right">Revenue</th><th class="text-right">Cost</th><th class="text-right">Profit</th><th class="text-right">Margin</th></tr></thead>
                     <tbody>
-                    @foreach ($data['rows'] as $row)
+                    @foreach ($mine['rows'] as $row)
                         <tr><td class="font-semibold">{{ $row['label'] }} @if (! empty($row['internal'])) <div class="text-[11px] font-normal text-ink-400">Parts used on garage jobs, at the garage's cost</div> @endif</td><td class="text-right">{{ amount($row['revenue']) }}</td><td class="text-right">{{ amount($row['cost']) }}</td><td class="text-right font-bold">{{ amount($row['profit']) }}</td><td class="text-right">{{ $row['margin'] }}%</td></tr>
                     @endforeach
-                    @if ($data['returns']['revenue'] > 0)
+                    @if ($isS && $data['returns']['revenue'] > 0)
                         <tr><td>Customer returns</td><td class="text-right">− {{ amount($data['returns']['revenue']) }}</td><td class="text-right">− {{ amount($data['returns']['cost']) }}</td><td class="text-right">− {{ amount($data['returns']['revenue'] - $data['returns']['cost']) }}</td><td></td></tr>
                     @endif
-                    <tr class="bg-ink-50"><td class="font-bold">Whole business <div class="text-[11px] font-normal text-ink-400">Parts supplied to the garage are counted once</div></td><td class="text-right font-semibold">{{ amount($data['revenue']) }}</td><td class="text-right font-semibold">{{ amount($data['cost']) }}</td><td class="text-right font-extrabold">{{ amount($data['profit']) }}</td><td class="text-right font-semibold">{{ $data['margin'] }}%</td></tr>
+                    <tr class="bg-ink-50"><td class="font-bold">{{ $business === 'all' ? 'Whole business' : 'Total '.mb_strtolower($bizLabel) }} @if ($business === 'all') <div class="text-[11px] font-normal text-ink-400">Parts supplied to the garage are counted once</div> @endif</td><td class="text-right font-semibold">{{ amount($mine['revenue']) }}</td><td class="text-right font-semibold">{{ amount($mine['cost']) }}</td><td class="text-right font-extrabold">{{ amount($mine['profit']) }}</td><td class="text-right font-semibold">{{ $mine['margin'] }}%</td></tr>
                     </tbody>
                 </table>
             </div>
+            @if ($isG)
             <div class="card overflow-hidden">
                 <div class="card-header"><h3 class="card-title">Garage profit by type of work</h3></div>
                 @php $maxP = max(1, collect($data['garageMix'])->max('profit') ?? 1); @endphp
@@ -122,16 +143,35 @@
                         <li class="py-6 text-center text-sm text-ink-400">No garage invoices in this period.</li>
                     @endforelse
                 </ul>
-                <p class="hint px-5 pb-4">Garage profit = selling price − cost on each line. Parts cost the garage the spare-parts selling price (the shop's margin is shown in the row "Spare parts — supplied to garage"). Labour usually has no cost.</p>
+                <p class="hint px-5 pb-4">Garage profit = what the customer pays − cost on each line. Parts cost the garage the spare-parts selling price (the shop counts its own margin when it sells them to the garage at the POS). Labour usually has no cost.</p>
             </div>
+            @else
+            <div class="card p-5 text-sm text-ink-600">
+                <h3 class="card-title mb-2">How spare parts profit is counted</h3>
+                <p>Profit = what the shop sold the part for − what the part cost to buy. Parts sold to the garage at the POS (<b>Order came from: Garage</b>) count here like any other sale.</p>
+                <p class="mt-2">Customer returns take back their sale and put the part back on the shelf.</p>
+            </div>
+            @endif
         </div>
 
+        <div class="card mt-6 p-5">
+            <h3 class="card-title">Cash view: profit in the money received this period</h3>
+            <p class="mb-4 mt-0.5 text-xs text-ink-400">For cash planning only. Counted on the day customers pay, including payments for cars or sales from earlier months.</p>
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                <div><p class="text-xs text-ink-400">Money collected</p><p class="text-xl font-extrabold tabular-nums">{{ money($c['money']) }}</p></div>
+                <div><p class="text-xs text-ink-400">Profit collected</p><p class="text-xl font-extrabold tabular-nums {{ $c['profit'] < 0 ? 'text-brand-600' : '' }}">{{ money($c['profit']) }}</p><p class="text-xs text-ink-400">{{ $c['margin'] }}%</p></div>
+                @foreach (\App\Services\Analytics::channels($business) as $k => $label)
+                    <div><p class="text-xs text-ink-400">{{ $label }}</p><p class="text-lg font-bold tabular-nums">{{ money($c['profitBy'][$k]) }}</p><p class="text-xs text-ink-400">from {{ money($c['moneyBy'][$k]) }}</p></div>
+                @endforeach
+            </div>
+            <p class="hint mt-4">Still to collect: {{ money($c['owedTotal']) }}, holding {{ money($c['owedProfit']) }} profit.</p>
+        </div>
     {{-- =============================================================== PAYMENTS --}}
     @elseif ($report === 'payments')
         <div class="grid gap-4 sm:grid-cols-3">
             <div class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Received from customers (net)</p><p class="mt-1 text-2xl font-extrabold">{{ money($data['totalIn']) }}</p></div>
-            <div class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Paid to suppliers</p><p class="mt-1 text-2xl font-extrabold">{{ money($data['totalOut']) }}</p></div>
-            <div class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Net cash flow</p><p class="mt-1 text-2xl font-extrabold {{ $data['net'] < 0 ? 'text-brand-600' : '' }}">{{ money($data['net']) }}</p></div>
+            @if ($isS)<div class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Paid to suppliers</p><p class="mt-1 text-2xl font-extrabold">{{ money($data['totalOut']) }}</p></div>@endif
+            <div class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide text-ink-400">{{ $isS ? 'Net cash flow' : 'Net received' }}</p><p class="mt-1 text-2xl font-extrabold {{ $data['net'] < 0 ? 'text-brand-600' : '' }}">{{ money($data['net']) }}</p></div>
         </div>
         <div class="grid gap-6 lg:grid-cols-2">
             <div class="card overflow-hidden">
@@ -145,6 +185,7 @@
                     </tbody>
                 </table>
             </div>
+            @if ($isS)
             <div class="card overflow-hidden">
                 <div class="card-header"><h3 class="card-title">Money out — supplier payments</h3></div>
                 <table class="table">
@@ -156,6 +197,7 @@
                     </tbody>
                 </table>
             </div>
+            @endif
         </div>
         @if ($data['days'])
             <div class="card overflow-hidden">
@@ -190,7 +232,9 @@
                     </tbody>
                 </table>
             </div>
-            <p class="hint px-5 py-3">Ages count from the invoice / order date. Opening balances brought from the old system are shown as over 90 days.</p>
+            <p class="hint px-5 py-3">Debts age from the day the car came in or the part was sold (suppliers: the order date).
+                @if (! $isR || $business === 'all') Opening balances brought from the old system are shown as over 90 days.
+                @else Only {{ $business === 'garage' ? 'job card invoices' : 'spare parts sales' }}. Opening balances from the old system are under <b>Whole business</b>. @endif</p>
         </div>
 
     {{-- =============================================================== STOCK --}}
@@ -201,7 +245,7 @@
             <div class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Parts to re-order</p><p class="mt-1 text-2xl font-extrabold {{ count($data['low']) ? 'text-amber-600' : '' }}">{{ count($data['low']) }}</p></div>
         </div>
         <div class="card overflow-hidden">
-            <div class="card-header"><h3 class="card-title">Best-selling parts — {{ $period }}</h3></div>
+            <div class="card-header"><h3 class="card-title">Best-selling parts — {{ $period }}</h3>@if ($business === 'spares')<p class="text-xs text-ink-400">Sold by the shop (POS and online), including to the garage.</p>@endif</div>
             <table class="table">
                 <thead><tr><th>#</th><th>Part</th><th class="text-right">Qty sold</th><th class="text-right">Revenue</th><th class="text-right">Profit</th><th class="text-right">In stock now</th></tr></thead>
                 <tbody>

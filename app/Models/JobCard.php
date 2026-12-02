@@ -116,6 +116,16 @@ class JobCard extends Model
         return $this->hasMany(JobStatusHistory::class)->latest('id');
     }
 
+    /** If the day the car came in changes, its invoice moves with it in reports. */
+    protected static function booted(): void
+    {
+        static::updated(function (JobCard $job) {
+            if ($job->wasChanged('received_at') && $job->received_at) {
+                Invoice::where('job_card_id', $job->id)->update(['sale_date' => $job->received_at->toDateString()]);
+            }
+        });
+    }
+
     public function invoice(): HasOne
     {
         return $this->hasOne(Invoice::class)->where('status', '!=', Invoice::CANCELLED);

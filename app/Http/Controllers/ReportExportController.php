@@ -17,9 +17,11 @@ class ReportExportController extends Controller
         $from = $request->date('from')?->toDateString() ?? today()->startOfMonth()->toDateString();
         $to = $request->date('to')?->toDateString() ?? today()->toDateString();
 
-        $rows = $reports->csv($report, $from, $to);
-        $name = 'ajluxe-'.$report.(in_array($report, Reports::DATED, true) ? "-{$from}-to-{$to}" : '-'.today()->toDateString()).'.csv';
-        Audit::log('Reports', 'EXPORT', $report, "{$from} to {$to}");
+        $business = Reports::business($request->query('business'));
+        abort_unless(in_array($report, Reports::FOR_BUSINESS[$business], true), 404);
+        $rows = $reports->csv($report, $from, $to, $business);
+        $name = 'ajluxe-'.($business === 'all' ? '' : $business.'-').$report.(in_array($report, Reports::DATED, true) ? "-{$from}-to-{$to}" : '-'.today()->toDateString()).'.csv';
+        Audit::log('Reports', 'EXPORT', $business.' '.$report, "{$from} to {$to}");
 
         return $this->stream($rows, $name);
     }
