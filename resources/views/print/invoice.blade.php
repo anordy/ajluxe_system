@@ -44,7 +44,7 @@
         <thead><tr><th style="width:34px">#</th><th>Description</th><th class="r" style="width:80px">Qty</th><th class="r" style="width:110px">Rate</th><th class="r" style="width:120px">Amount</th></tr></thead>
         <tbody>
         @foreach ($showGroups ? collect($groups)->keys()->filter(fn ($g) => $grouped->has($g)) : [$grouped->keys()->first()] as $g)
-            @if ($showGroups) <tr class="group"><td colspan="5">{{ $groups[$g] }}</td></tr> @endif
+            {{-- grouped in this order (labour, parts, other) without headings --}}
             @foreach ($showGroups ? $grouped[$g] : $lines as $line)
                 <tr>
                     <td>{{ ++$n }}</td>

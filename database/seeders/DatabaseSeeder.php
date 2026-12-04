@@ -99,7 +99,7 @@ class DatabaseSeeder extends Seeder
             ['Wheel Alignment & Balancing', 'Wheels & Tyres', 'fixed', 1.5],
             ['Auto Electrical Repair', 'Auto Electrical', 'hourly', 1],
             ['Suspension Check & Repair', 'Suspension', 'hourly', 3],
-            ['Panel Beating', 'Panel Beating', 'hourly', 4],
+            ['Panel Beating', 'Body & Painting', 'fixed', 0],    // priced by the damage each time
             ['Body Painting (Per Panel)', 'Body & Painting', 'fixed', 8],
             ['Engine Diagnostic Scan', 'Diagnostics', 'fixed', 1],
             ['Radiator Coolant Flush', 'Engine', 'fixed', 1],

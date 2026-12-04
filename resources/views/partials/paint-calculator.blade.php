@@ -62,6 +62,12 @@
         </div>
     </div>
 
+    <div>
+        <label class="label" for="pbeat">Panel beating ({{ setting('currency') }})</label>
+        <input id="pbeat" type="number" min="0" step="1000" class="input sm:max-w-xs" wire:model.live.debounce.400ms="paintBeating" placeholder="0">
+        <p class="hint">Starts at 0. Type the amount for the damage on this car.</p>
+    </div>
+
     <div class="rounded-xl bg-ink-50 p-4">
         @forelse ($paint['lines'] as $l)
             <div class="flex justify-between gap-3 py-1 text-sm">
@@ -69,7 +75,7 @@
                 <span class="whitespace-nowrap font-semibold">{{ money($l['qty'] * $l['rate']) }}</span>
             </div>
         @empty
-            <p class="text-sm text-ink-400">Choose the parts painted, or Full car.</p>
+            <p class="text-sm text-ink-400">Choose the parts painted or Full car, or type a panel beating amount.</p>
         @endforelse
         @if ($paint['unpriced'] ?? false)
             <p class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Some of these prices are still <b>0</b>. Set them in <b>Services</b> (category Body &amp; Painting, names ending “{{ $paintPainter === 'G' ? 'garage charge' : 'painter' }}”), or change the price on the line after adding.</p>

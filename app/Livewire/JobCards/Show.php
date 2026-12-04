@@ -149,7 +149,7 @@ class Show extends Component
         $this->guardPrice();
         $q = $this->paintQuote();
         if (! $q['lines']) {
-            $this->addError('paint', 'Choose the parts painted (or Full car) first.');
+            $this->addError('paint', 'Choose the parts painted (or Full car), or type a panel beating amount.');
 
             return;
         }

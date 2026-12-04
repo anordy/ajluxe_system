@@ -54,12 +54,11 @@ class Tariff
      * @param  array   $extras   PNT-MIR / PNT-RIM / PNT-RIM4 / PNT-POLH / PNT-POLF => how many
      * @return array{lines: array, total: float, count: int, rule: ?string, sum: float, unpriced: bool}
      */
-    public static function quote(string $area, string $painter, array $parts, bool $fullCar = false, array $extras = []): array
+    public static function quote(string $area, string $painter, array $parts, bool $fullCar = false, array $extras = [], float $panelBeating = 0): array
     {
         $col = (in_array($area, ['W', 'S'], true) ? $area : 'S').(in_array($painter, ['I', 'E', 'G'], true) ? $painter : 'I');
         $services = Service::where('code', 'like', 'PNT-%')->where('is_active', true)->get()->keyBy('code');
         $rate = fn (string $code) => isset($services[$code]) ? (float) $services[$code]->rate : null;
-        $where = self::AREA_LABELS[$col[0]].', '.self::PAINTER_LABELS[$col[1]];
 
         $unpriced = false;                                   // a price used is still 0 (not set yet)
         $price = function (?string $code) use ($rate, &$unpriced): float {
@@ -88,7 +87,7 @@ class Tariff
             $total = $price($code);
             $rule = 'Full car price';
             $lines[] = ['code' => $code, 'service_id' => $services[$code]->id ?? null, 'qty' => 1, 'rate' => $total,
-                'description' => "Painting – full car ({$where})"];
+                'description' => 'Painting – full car'];
         } elseif ($count > 0) {
             if ($count === 1) {
                 [$code, $total, $rule] = ['PNT-'.array_key_first(array_filter($parts))."-{$col}", $sum, 'Single part price'];
@@ -103,7 +102,7 @@ class Tariff
                 [$code, $total, $rule] = $pkg > 0 ? [$code, $pkg, '5+ parts price'] : [null, $sum, 'Parts added up (5+ parts price not set yet)'];
             }
             $lines[] = ['code' => $code, 'service_id' => $code ? ($services[$code]->id ?? null) : null, 'qty' => 1, 'rate' => $total,
-                'description' => 'Painting – '.implode(', ', $chosen).($count > 1 ? " ({$count} parts)" : '')." ({$where})"];
+                'description' => 'Painting – '.implode(', ', $chosen).($count > 1 ? " ({$count} parts)" : '')];
         }
 
         foreach (['PNT-MIR', 'PNT-RIM', 'PNT-RIM4', 'PNT-POLH', 'PNT-POLF'] as $code) {
@@ -113,6 +112,13 @@ class Tariff
                 $lines[] = ['code' => $code, 'service_id' => $services[$code]->id, 'qty' => $n, 'rate' => $rate($code), 'description' => $name];
                 $total += $n * $rate($code);
             }
+        }
+
+        // panel beating: priced by the damage, typed in each time
+        if ($panelBeating > 0) {
+            $lines[] = ['code' => null, 'service_id' => Service::where('name', 'Panel Beating')->value('id'), 'qty' => 1,
+                'rate' => round($panelBeating, 2), 'description' => 'Panel beating'];
+            $total += round($panelBeating, 2);
         }
 
         return ['lines' => $lines, 'total' => round($total, 2), 'count' => $count, 'rule' => $rule, 'sum' => round($sum, 2), 'unpriced' => $unpriced && $lines !== []];

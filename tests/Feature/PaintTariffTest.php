@@ -35,7 +35,7 @@ class PaintTariffTest extends TestCase
         // 3 parts, spray booth outside painter: 25,000 × 3 = 75,000 > 50,000 → the 2–4 parts (half car) price, all parts named
         $q = Tariff::quote('S', 'E', ['FB' => 1, 'BN' => 1, 'DR' => 1]);
         $this->assertSame(50000.0, $q['total']);
-        $this->assertSame('Painting – Front bumper, Bonnet, Door (3 parts) (spray booth, outside painter)', $q['lines'][0]['description']);
+        $this->assertSame('Painting – Front bumper, Bonnet, Door (3 parts)', $q['lines'][0]['description']);
 
         // 2 doors + bonnet = 3 parts
         $q = Tariff::quote('W', 'E', ['DR' => 2, 'BN' => 1]);
@@ -81,7 +81,7 @@ class PaintTariffTest extends TestCase
         $q = Tariff::quote('W', 'G', ['DR' => 1]);
         $this->assertSame(0.0, $q['total']);
         $this->assertTrue($q['unpriced']);
-        $this->assertStringContainsString('garage charge', $q['lines'][0]['description']);
+        $this->assertSame('Painting – Door', $q['lines'][0]['description']);      // no "(workshop, garage charge)" 
 
         // one part set → its price
         $q = Tariff::quote('S', 'G', ['BN' => 1]);
@@ -99,5 +99,29 @@ class PaintTariffTest extends TestCase
         // running the seeder again keeps the prices set by hand
         $this->seed(\Database\Seeders\GarageTariffSeeder::class);
         $this->assertSame(50000.0, (float) \App\Models\Service::where('code', 'PNT-BN-SG')->value('rate'));
+    }
+
+    public function test_panel_beating_is_typed_by_the_damage_and_old_wording_is_cleaned(): void
+    {
+        $this->seed();
+        $this->assertEquals(0, (float) \App\Models\Service::where('name', 'Panel Beating')->value('rate'));
+
+        $q = Tariff::quote('S', 'I', ['BN' => 1], false, [], 120000);
+        $this->assertSame('Panel beating', $q['lines'][1]['description']);
+        $this->assertEquals(120000, $q['lines'][1]['rate']);
+        $this->assertEquals($q['lines'][0]['rate'] + 120000, $q['total']);
+        // panel beating alone is enough
+        $this->assertCount(1, Tariff::quote('S', 'I', [], false, [], 50000)['lines']);
+        $this->assertSame([], Tariff::quote('S', 'I', [], false, [], 0)['lines']);
+
+        // lines saved before keep working once the wording is cleaned
+        $m = require database_path('migrations/2026_12_04_000200_painting_wording_panel_beating.php');
+        $c = \App\Models\Customer::create(['code' => 'C1', 'name' => 'X', 'type' => 'Individual', 'is_active' => true]);
+        $v = \App\Models\Vehicle::create(['customer_id' => $c->id, 'reg_no' => 'T 343 ENU', 'make' => 'Mitsubishi']);
+        $this->actingAs(\App\Models\User::factory()->role(\App\Models\User::ADMIN)->create());
+        $job = app(\App\Services\JobCardManager::class)->create(['customer_id' => $c->id, 'vehicle_id' => $v->id, 'complaints' => 'Paint', 'priority' => 'Normal']);
+        $item = $job->items()->create(['type' => 'service', 'description' => 'Painting – Front bumper, Door (2 parts) (spray booth, garage charge)', 'qty' => 1, 'rate' => 350000, 'amount' => 350000, 'cost' => 0]);
+        $m->up();
+        $this->assertSame('Painting – Front bumper, Door (2 parts)', $item->fresh()->description);
     }
 }

@@ -16,10 +16,11 @@ trait PaintCalculator
     public array $paintParts = [];         // part key => count
     public bool $paintFull = false;
     public array $paintExtras = [];        // PNT-… => count
+    public string $paintBeating = '';      // panel beating amount, typed by the damage
 
     public function paintQuote(): array
     {
-        return Tariff::quote($this->paintArea, $this->paintPainter, $this->paintParts, $this->paintFull, $this->paintExtras);
+        return Tariff::quote($this->paintArea, $this->paintPainter, $this->paintParts, $this->paintFull, $this->paintExtras, max(0, (float) $this->paintBeating));
     }
 
     public function paintStep(string $key, int $by): void
@@ -33,5 +34,6 @@ trait PaintCalculator
         $this->paintParts = [];
         $this->paintExtras = [];
         $this->paintFull = false;
+        $this->paintBeating = '';
     }
 }
