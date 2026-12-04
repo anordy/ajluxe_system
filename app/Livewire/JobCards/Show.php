@@ -36,6 +36,7 @@ class Show extends Component
     // ---- discount & tax
     public string $discount = '0';
     public string $taxRate = '0';
+    public string $labourCharge = '0';
 
     // ---- status
     public bool $showCancel = false;
@@ -276,8 +277,9 @@ class Show extends Component
     public function saveTotals(JobCardManager $manager): void
     {
         $this->guardPrice();
-        $this->validate(['discount' => 'required|numeric|min:0|max:100', 'taxRate' => 'required|numeric|min:0|max:100'], [], ['discount' => 'discount %', 'taxRate' => 'tax rate']);
-        $this->attempt(fn () => $manager->setDiscountAndTax($this->job, (float) $this->discount, (float) $this->taxRate), 'Totals updated.');
+        $this->validate(['discount' => 'required|numeric|min:0|max:100', 'taxRate' => 'required|numeric|min:0|max:100', 'labourCharge' => 'nullable|numeric|min:0'],
+            [], ['discount' => 'discount %', 'taxRate' => 'tax rate', 'labourCharge' => 'labour charge']);
+        $this->attempt(fn () => $manager->setDiscountAndTax($this->job, (float) $this->discount, (float) $this->taxRate, (float) ($this->labourCharge ?: 0)), 'Totals updated.');
     }
 
     // ------------------------------------------------------------ status / invoice
@@ -445,6 +447,7 @@ class Show extends Component
     {
         $this->discount = (string) (float) $this->job->discount_rate;
         $this->taxRate = (string) (float) $this->job->tax_rate;
+        $this->labourCharge = (string) (float) $this->job->labour_charge;
         $this->workNotes = (string) $this->job->work_notes;
     }
 

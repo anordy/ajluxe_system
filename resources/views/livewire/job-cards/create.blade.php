@@ -119,6 +119,12 @@
                 <input type="datetime-local" wire:model="promised_at" class="input">
                 @error('promised_at') <p class="error">{{ $message }}</p> @enderror
             </div>
+            <div>
+                <label class="label" for="labour">Labour charge ({{ setting('currency') }}) <span class="font-normal text-ink-400">optional</span></label>
+                <input id="labour" type="number" min="0" step="any" wire:model="labour_charge" class="input" placeholder="0">
+                <p class="hint">One amount for the work. You can change it later on the job card, next to Discount.</p>
+                @error('labour_charge') <p class="error">{{ $message }}</p> @enderror
+            </div>
             <div class="sm:col-span-2">
                 <label class="label">Odometer in (km)</label>
                 <input type="number" min="0" wire:model="odometer_in" class="input">

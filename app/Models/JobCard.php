@@ -68,7 +68,7 @@ class JobCard extends Model
     protected $fillable = [
         'number', 'customer_id', 'vehicle_id', 'mechanic_id', 'status', 'priority', 'odometer_in', 'fuel_level',
         'complaints', 'inspection_notes', 'work_notes', 'received_at', 'promised_at', 'delivered_at',
-        'subtotal', 'discount_rate', 'discount', 'tax_rate', 'tax_amount', 'grand_total', 'created_by',
+        'subtotal', 'labour_charge', 'discount_rate', 'discount', 'tax_rate', 'tax_amount', 'grand_total', 'created_by',
     ];
 
     protected function casts(): array
@@ -77,7 +77,7 @@ class JobCard extends Model
             'received_at'  => 'datetime',
             'promised_at'  => 'datetime',
             'delivered_at' => 'datetime',
-            'subtotal'     => 'decimal:2',
+            'subtotal'     => 'decimal:2', 'labour_charge' => 'decimal:2',
             'discount'     => 'decimal:2',
             'discount_rate'=> 'decimal:2',
             'tax_rate'     => 'decimal:2',
@@ -168,7 +168,13 @@ class JobCard extends Model
         return (float) $this->items->sum('cost');
     }
 
-    /** Garage profit excluding tax: (subtotal − discount) − cost of parts/outside work. */
+    /** Parts, services and other lines added up (the subtotal without the labour charge). */
+    public function itemsTotal(): float
+    {
+        return round((float) $this->subtotal - (float) $this->labour_charge, 2);
+    }
+
+    /** Garage profit excluding tax: (subtotal incl. labour charge − discount) − cost of parts/outside work. */
     public function profit(): float
     {
         return (float) $this->subtotal - (float) $this->discount - $this->totalCost();

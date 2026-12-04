@@ -37,6 +37,7 @@ class Create extends Component
     public string $inspection_notes = '';
     public string $promised_at = '';
     public string $advance = '';
+    public string $labour_charge = '';
     public string $advance_mode = 'Cash';
     public string $advance_ref = '';
 
@@ -110,6 +111,7 @@ class Create extends Component
             'inspection_notes' => 'nullable|string|max:3000',
             'promised_at'      => 'nullable|date',
             'advance'          => 'nullable|numeric|min:0',
+            'labour_charge'    => 'nullable|numeric|min:0',
             'advance_mode'     => 'required_with:advance|string|max:40',
             'advance_ref'      => 'nullable|string|max:80',
         ], [
@@ -136,6 +138,7 @@ class Create extends Component
                 'complaints'       => trim($this->complaints),
                 'inspection_notes' => trim($this->inspection_notes) ?: null,
                 'promised_at'      => $this->promised_at ?: null,
+                'labour_charge'    => round((float) ($this->labour_charge ?: 0), 2),
             ], (float) ($this->advance ?: 0), $this->advance_mode, $this->advance_ref);
         } catch (BusinessRuleException $e) {
             $this->dispatch('toast', message: $e->getMessage(), type: 'error');

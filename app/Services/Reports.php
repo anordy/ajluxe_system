@@ -73,7 +73,7 @@ class Reports
         $lines = DB::table('invoice_items as ii')->join('invoices as i', 'i.id', '=', 'ii.invoice_id')
             ->whereNull('i.deleted_at')->where('i.status', '!=', Invoice::CANCELLED)
             ->whereDate('i.sale_date', '>=', $from)->whereDate('i.sale_date', '<=', $to)
-            ->selectRaw("i.type, CASE WHEN ii.part_id IS NOT NULL THEN 'parts' WHEN ii.service_id IS NOT NULL THEN 'labour' ELSE 'other' END as kind, sum(ii.amount) as amount")
+            ->selectRaw("i.type, CASE WHEN ii.part_id IS NOT NULL THEN 'parts' WHEN ii.service_id IS NOT NULL OR ii.is_labour_charge = 1 THEN 'labour' ELSE 'other' END as kind, sum(ii.amount) as amount")
             ->groupBy('i.type', 'kind')->get();
 
         $returns = (float) DB::table('returns')->where('type', 'customer')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)->sum('total');
@@ -171,7 +171,7 @@ class Reports
         $garageMix = DB::table('invoice_items as ii')->join('invoices as i', 'i.id', '=', 'ii.invoice_id')
             ->whereNull('i.deleted_at')->where('i.status', '!=', Invoice::CANCELLED)->where('i.type', 'garage')
             ->whereDate('i.sale_date', '>=', $from)->whereDate('i.sale_date', '<=', $to)
-            ->selectRaw("CASE WHEN ii.part_id IS NOT NULL THEN 'Parts' WHEN ii.service_id IS NOT NULL THEN 'Labour' ELSE 'Other' END as kind, sum(ii.amount) as revenue, sum(ii.cost) as cost")
+            ->selectRaw("CASE WHEN ii.part_id IS NOT NULL THEN 'Parts' WHEN ii.service_id IS NOT NULL OR ii.is_labour_charge = 1 THEN 'Labour' ELSE 'Other' END as kind, sum(ii.amount) as revenue, sum(ii.cost) as cost")
             ->groupBy('kind')->get()
             ->map(fn ($r) => ['kind' => $r->kind, 'revenue' => (float) $r->revenue, 'cost' => (float) $r->cost, 'profit' => (float) $r->revenue - (float) $r->cost])
             ->sortByDesc('profit')->values()->all();
@@ -361,9 +361,10 @@ class Reports
             ->groupBy('name', 'j.mechanic_id')->get()->keyBy('mechanic_id');
 
         $labour = DB::table('invoice_items as ii')->join('invoices as i', 'i.id', '=', 'ii.invoice_id')->join('job_cards as j', 'j.id', '=', 'i.job_card_id')
-            ->whereNull('i.deleted_at')->where('i.status', '!=', Invoice::CANCELLED)->whereNotNull('ii.service_id')
+            ->whereNull('i.deleted_at')->where('i.status', '!=', Invoice::CANCELLED)
+            ->where(fn ($q) => $q->whereNotNull('ii.service_id')->orWhere('ii.is_labour_charge', true))
             ->whereDate('i.sale_date', '>=', $from)->whereDate('i.sale_date', '<=', $to)
-            ->selectRaw('j.mechanic_id, sum(ii.amount) as labour, sum(CASE WHEN ii.qty > 0 THEN ii.qty ELSE 0 END) as hours')
+            ->selectRaw('j.mechanic_id, sum(ii.amount) as labour, sum(CASE WHEN ii.qty > 0 AND ii.service_id IS NOT NULL THEN ii.qty ELSE 0 END) as hours')
             ->groupBy('j.mechanic_id')->get()->keyBy('mechanic_id');
 
         $open = DB::table('job_cards')->whereNull('deleted_at')->whereNotIn('status', JobCard::CLOSED)

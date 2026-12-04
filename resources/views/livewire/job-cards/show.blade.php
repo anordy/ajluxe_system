@@ -2,7 +2,7 @@
     use App\Models\JobCard;
     $workflow = [JobCard::OPEN, JobCard::IN_PROGRESS, JobCard::WAITING_PARTS, JobCard::QUALITY_CHECK, JobCard::READY, JobCard::DELIVERED];
     $closed = $job->isClosed();
-    $hasItems = $job->items->isNotEmpty();
+    $hasItems = $job->items->isNotEmpty() || (float) $job->labour_charge > 0;
     $balanceDue = $invoice ? (float) $invoice->balance : max(0, (float) $job->grand_total - $paid);
     $canEditPay = \App\Services\JobCardManager::canEditPayments();
     $cancelNeedsManager = \App\Services\JobCardManager::cancelNeedsManager($job);
@@ -143,12 +143,17 @@
                 {{-- totals --}}
                 <div class="grid gap-6 border-t border-ink-100 p-5 md:grid-cols-2">
                     <div>
-                        @if ($canPrice && $editable && $hasItems)
-                            <form wire:submit="saveTotals" class="flex items-end gap-2">
-                                <div class="flex-1"><label class="label">Discount %</label><input type="number" step="any" min="0" max="100" wire:model="discount" class="input"></div>
-                                <div class="w-24"><label class="label">Tax %</label><input type="number" step="any" min="0" max="100" wire:model="taxRate" class="input"></div>
-                                <button class="btn-light" wire:loading.attr="disabled" wire:target="saveTotals">Apply</button>
+                        @if ($canPrice && $editable)
+                            <form wire:submit="saveTotals" class="space-y-2">
+                                <div><label class="label" for="lc">Labour charge ({{ setting('currency') }})</label><input id="lc" type="number" step="any" min="0" wire:model="labourCharge" class="input" placeholder="0">
+                                    <p class="hint">One amount for the work, printed on its own line in the totals.</p></div>
+                                <div class="flex items-end gap-2">
+                                    <div class="flex-1"><label class="label" for="dc">Discount %</label><input id="dc" type="number" step="any" min="0" max="100" wire:model="discount" class="input"></div>
+                                    <div class="w-24"><label class="label" for="tx">Tax %</label><input id="tx" type="number" step="any" min="0" max="100" wire:model="taxRate" class="input"></div>
+                                    <button class="btn-light" wire:loading.attr="disabled" wire:target="saveTotals">Apply</button>
+                                </div>
                             </form>
+                            @error('labourCharge') <p class="error">{{ $message }}</p> @enderror
                             @error('discount') <p class="error">{{ $message }}</p> @enderror
                             @error('taxRate') <p class="error">{{ $message }}</p> @enderror
                         @endif
@@ -162,6 +167,10 @@
                         @endif
                     </div>
                     <dl class="space-y-1.5 text-sm">
+                        @if ((float) $job->labour_charge > 0)
+                            <div class="flex justify-between"><dt class="text-ink-500">Parts &amp; services</dt><dd class="font-medium">{{ money($job->itemsTotal()) }}</dd></div>
+                            <div class="flex justify-between"><dt class="text-ink-500">Labour charge</dt><dd class="font-medium">{{ money($job->labour_charge) }}</dd></div>
+                        @endif
                         <div class="flex justify-between"><dt class="text-ink-500">Subtotal</dt><dd class="font-medium">{{ money($job->subtotal) }}</dd></div>
                         @if ((float) $job->discount) <div class="flex justify-between"><dt class="text-ink-500">Discount ({{ rtrim(rtrim(number_format($job->discount_rate, 2), '0'), '.') }}%)</dt><dd class="font-medium">− {{ money($job->discount) }}</dd></div> @endif
                         @if ((float) $job->tax_amount) <div class="flex justify-between"><dt class="text-ink-500">Tax ({{ (float) $job->tax_rate }}%)</dt><dd class="font-medium">{{ money($job->tax_amount) }}</dd></div> @endif

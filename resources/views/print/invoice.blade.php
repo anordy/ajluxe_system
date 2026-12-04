@@ -72,6 +72,11 @@
             @endif
         </div>
         <table class="totals">
+            @php $labour = (float) ($labour ?? 0); @endphp
+            @if ($labour > 0)
+                <tr><td>Parts &amp; services</td><td>{{ money($subtotal - $labour) }}</td></tr>
+                <tr><td>Labour charge</td><td>{{ money($labour) }}</td></tr>
+            @endif
             <tr><td>Subtotal</td><td>{{ money($subtotal) }}</td></tr>
             @if ($discount > 0)<tr><td>Discount{{ $subtotal > 0 ? ' ('.rtrim(rtrim(number_format($discount / $subtotal * 100, 2), '0'), '.').'%)' : '' }}</td><td>− {{ money($discount) }}</td></tr>@endif
             @if ($tax > 0)<tr><td>VAT ({{ rtrim(rtrim(number_format($taxRate, 2), '0'), '.') }}%)</td><td>{{ money($tax) }}</td></tr>@endif

@@ -39,6 +39,9 @@ class JobCardManager
                 'created_by'  => auth()->id(),
             ]);
             $this->log($job, null, JobCard::OPEN, 'Job card opened');
+            if ((float) $job->labour_charge > 0) {
+                $this->recalc($job);
+            }
 
             if ($advance && $advance > 0) {
                 $this->recordPayment($job, null, $advance, $advanceMode ?: 'Cash', $advanceRef, 'Advance');
@@ -150,21 +153,31 @@ class JobCardManager
     }
 
     /** Discount and tax are both percentages (0–100). */
-    public function setDiscountAndTax(JobCard $job, float $discountRate, float $taxRate): void
+    /** Discount %, tax % and the labour charge (one amount, printed on its own line in the totals). */
+    public function setDiscountAndTax(JobCard $job, float $discountRate, float $taxRate, ?float $labourCharge = null): void
     {
         $this->assertEditable($job);
         if ($discountRate < 0 || $discountRate > 100 || $taxRate < 0 || $taxRate > 100) {
             throw new BusinessRuleException('Discount and tax must be between 0% and 100%.');
         }
-        DB::transaction(function () use ($job, $discountRate, $taxRate) {
-            $job->forceFill(['discount_rate' => round($discountRate, 2), 'tax_rate' => round($taxRate, 2)])->save();
+        if ($labourCharge !== null && $labourCharge < 0) {
+            throw new BusinessRuleException('The labour charge cannot be below 0.');
+        }
+        DB::transaction(function () use ($job, $discountRate, $taxRate, $labourCharge) {
+            $before = (float) $job->labour_charge;
+            $job->forceFill(['discount_rate' => round($discountRate, 2), 'tax_rate' => round($taxRate, 2)]
+                + ($labourCharge !== null ? ['labour_charge' => round($labourCharge, 2)] : []))->save();
             $this->recalc($job);
+            if ($labourCharge !== null && abs($before - $labourCharge) > 0.009) {
+                Audit::log('Job Cards', 'UPDATE', $job->number, 'Labour charge '.money($before).' → '.money($labourCharge));
+            }
         });
     }
 
     public function recalc(JobCard $job): void
     {
-        $subtotal = round((float) $job->items()->sum('amount'), 2);
+        // subtotal = the lines + the labour charge
+        $subtotal = round((float) $job->items()->sum('amount') + (float) $job->labour_charge, 2);
         $discount = round($subtotal * (float) $job->discount_rate / 100, 2);
         $taxable = max(0, $subtotal - $discount);
         $tax = round($taxable * (float) $job->tax_rate / 100, 2);
@@ -196,12 +209,25 @@ class JobCardManager
                 'amount' => $item->amount, 'cost' => $item->cost, 'stock_cost' => $item->stock_cost,
             ]);
         }
+        $this->addLabourChargeLine($invoice, $job);
         $invoice->forceFill([
             'subtotal' => $job->subtotal, 'discount' => $job->discount, 'tax_amount' => $job->tax_amount, 'grand_total' => $job->grand_total,
         ])->save();
         $invoice->refreshPaid();
         if (abs($before - (float) $job->grand_total) > 0.009) {
             Audit::log('Invoices', 'UPDATE', $invoice->number, 'Job '.$job->number.' edited after invoicing: '.money($before).' → '.money($job->grand_total));
+        }
+    }
+
+    /** The job's labour charge as one invoice line, so reports count it as labour (prints in the totals). */
+    private function addLabourChargeLine(Invoice $invoice, JobCard $job): void
+    {
+        $amount = (float) $job->labour_charge;
+        if ($amount > 0) {
+            InvoiceItem::create([
+                'invoice_id' => $invoice->id, 'is_labour_charge' => true, 'description' => 'Labour charge',
+                'qty' => 1, 'rate' => $amount, 'tax_rate' => $job->tax_rate, 'amount' => $amount, 'cost' => 0,
+            ]);
         }
     }
 
@@ -299,8 +325,8 @@ class JobCardManager
         if ($job->isInvoiced()) {
             throw new BusinessRuleException('This job card already has an invoice.');
         }
-        if (! $job->items()->exists()) {
-            throw new BusinessRuleException('Add at least one service or part before generating the invoice.');
+        if (! $job->items()->exists() && (float) $job->labour_charge <= 0) {
+            throw new BusinessRuleException('Add at least one service or part (or a labour charge) before generating the invoice.');
         }
 
         return DB::transaction(function () use ($job) {
@@ -336,6 +362,7 @@ class JobCardManager
                     'stock_cost'  => $item->stock_cost,
                 ]);
             }
+            $this->addLabourChargeLine($invoice, $job);
 
             // advances paid on the job card now count towards this invoice
             Payment::where('job_card_id', $job->id)->whereNull('invoice_id')->update(['invoice_id' => $invoice->id]);

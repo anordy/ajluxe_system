@@ -36,6 +36,7 @@ class PrintController extends Controller
             'customerName' => $jobCard->customer?->name,
             'job'      => $jobCard,
             'lines'    => $jobCard->items,
+            'labour'   => (float) $jobCard->labour_charge,
             'subtotal' => (float) $jobCard->subtotal,
             'discount' => (float) $jobCard->discount,
             'taxRate'  => (float) $jobCard->tax_rate,
@@ -52,7 +53,8 @@ class PrintController extends Controller
         $invoice->load(['customer', 'items', 'jobCard.vehicle', 'jobCard.items.service', 'jobCard.items.part', 'payments']);
 
         // garage invoices print with labour hours / part units from the job card lines
-        $lines = $invoice->jobCard ? $invoice->jobCard->items : $invoice->items;
+        $lines = $invoice->jobCard ? $invoice->jobCard->items : $invoice->items->where('is_labour_charge', false);
+        $labour = (float) $invoice->items->where('is_labour_charge', true)->sum('amount');   // printed in the totals
         $taxRate = (float) ($invoice->items->first()->tax_rate ?? 0);
 
         return view('print.invoice', [
@@ -65,6 +67,7 @@ class PrintController extends Controller
             'job'      => $invoice->jobCard,
             'invoice'  => $invoice,
             'lines'    => $lines,
+            'labour'   => $labour,
             'subtotal' => (float) $invoice->subtotal,
             'discount' => (float) $invoice->discount,
             'taxRate'  => $taxRate,
