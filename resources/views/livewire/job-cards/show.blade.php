@@ -168,7 +168,7 @@
                     </div>
                     <dl class="space-y-1.5 text-sm">
                         @if ((float) $job->labour_charge > 0)
-                            <div class="flex justify-between"><dt class="text-ink-500">Parts &amp; services</dt><dd class="font-medium">{{ money($job->itemsTotal()) }}</dd></div>
+                            <div class="flex justify-between"><dt class="text-ink-500">Total materials</dt><dd class="font-medium">{{ money($job->itemsTotal()) }}</dd></div>
                             <div class="flex justify-between"><dt class="text-ink-500">Labour charge</dt><dd class="font-medium">{{ money($job->labour_charge) }}</dd></div>
                         @endif
                         <div class="flex justify-between"><dt class="text-ink-500">Subtotal</dt><dd class="font-medium">{{ money($job->subtotal) }}</dd></div>

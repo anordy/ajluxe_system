@@ -74,7 +74,7 @@
         <table class="totals">
             @php $labour = (float) ($labour ?? 0); @endphp
             @if ($labour > 0)
-                <tr><td>Parts &amp; services</td><td>{{ money($subtotal - $labour) }}</td></tr>
+                <tr><td>Total materials</td><td>{{ money($subtotal - $labour) }}</td></tr>
                 <tr><td>Labour charge</td><td>{{ money($labour) }}</td></tr>
             @endif
             <tr><td>Subtotal</td><td>{{ money($subtotal) }}</td></tr>

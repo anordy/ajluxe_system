@@ -40,7 +40,7 @@ class JobLabourChargeTest extends TestCase
         Livewire::test(Show::class, ['jobCard' => $job->fresh()])
             ->assertSet('labourCharge', '150000')
             ->set('labourCharge', '200000')->set('discount', '10')->call('saveTotals')->assertHasNoErrors()
-            ->assertSee('Labour charge')->assertSee('Parts &amp; services', false);
+            ->assertSee('Labour charge')->assertSee('Total materials', false);
         $job->refresh();
         $this->assertEquals(450000, (float) $job->subtotal);                 // 250,000 + 200,000
         $this->assertEquals(45000, (float) $job->discount);
@@ -50,7 +50,7 @@ class JobLabourChargeTest extends TestCase
         // proforma: the headlight in the lines, labour charge in the totals only
         $html = $this->get(route('print.proforma', $job))->assertOk()->getContent();
         $this->assertStringContainsString('LHS Headlight', $html);
-        $this->assertMatchesRegularExpression('/Parts &amp; services<\/td><td>TZS\s*250,000/', $html);
+        $this->assertMatchesRegularExpression('/Total materials<\/td><td>TZS\s*250,000/', $html);
         $this->assertMatchesRegularExpression('/Labour charge<\/td><td>TZS\s*200,000/', $html);
         $this->assertSame(1, substr_count($html, 'Labour charge'));
 
