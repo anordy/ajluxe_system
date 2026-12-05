@@ -30,7 +30,10 @@ class InsuranceSatisfactionNoteTest extends TestCase
             ->assertDontSee('T 426 EJE')->assertDontSee('CRDB Insurance')->assertDontSee('Juventus Christopher')
             ->assertDontSee('CL-456')->assertDontSee($doc->number)->assertDontSee('Prepared by')->assertDontSee('released by')
             ->getContent();
-        $this->assertSame(7, substr_count($html, 'class="blank"'));   // 4 in the text + name, signature, date
+        $this->assertSame(8, substr_count($html, 'class="blank"'));   // garage, plate, insurer, day, month + name, signature, date
+        $this->assertStringNotContainsString('received from <b>', $html);  // the garage name is written by the owner too
+        $this->assertStringContainsString(mb_strtoupper(now()->format('d M Y')), $html); // stamp with today's date
+        $this->assertStringNotContainsString(mb_strtoupper(now()->format('d M Y')), $this->get(route('print.insurance-note', $doc).'?noprint&nostamp')->getContent());
         $this->get(route('print.insurance', $doc).'?noprint')->assertSee('Satisfaction note');
 
         $this->actingAs(User::factory()->role(User::MECHANIC)->create());

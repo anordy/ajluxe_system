@@ -31,6 +31,10 @@ class Show extends Component
     /** what to send to the insurer */
     public array $send = ['invoice' => true, 'note' => false, 'signed_note' => true, 'efd' => true, 'approval' => false, 'other' => false];
 
+    public string $contactName = '';
+    public string $contactPhone = '';
+    public string $contactEmail = '';
+
     public string $payAmount = '';
     public string $payDate = '';
     public string $payRef = '';
@@ -39,6 +43,10 @@ class Show extends Component
     {
         $this->root = $insurance->caseRoot();
         $this->payDate = today()->toDateString();
+        $d = $this->invoice() ?? $this->root;
+        $this->contactName = (string) ($d->contact_name ?? $this->root->contact_name ?? '');
+        $this->contactPhone = (string) ($d->contact_phone ?? $this->root->contact_phone ?? $this->root->insurer?->phone ?? '');
+        $this->contactEmail = (string) ($d->contact_email ?? $this->root->contact_email ?? $this->root->insurer?->email ?? '');
     }
 
     private function invoice(): ?Doc
@@ -53,6 +61,20 @@ class Show extends Component
         $this->root->update(['status' => $status]);
         Audit::log('Insurance', 'STATUS', $this->root->number, Doc::STATUSES[$status]);
         $this->dispatch('toast', message: $this->root->number.' marked '.mb_strtolower(Doc::STATUSES[$status]).'.', type: 'success');
+    }
+
+    /** Who at the insurer gets the WhatsApp / email (kept on the proforma and the tax invoice). */
+    public function saveContact(): void
+    {
+        $data = $this->validate([
+            'contactName'  => 'nullable|string|max:120',
+            'contactPhone' => 'nullable|string|max:30',
+            'contactEmail' => 'nullable|email|max:150',
+        ], [], ['contactName' => 'name', 'contactPhone' => 'phone', 'contactEmail' => 'email']);
+        $set = ['contact_name' => trim($data['contactName']) ?: null, 'contact_phone' => trim($data['contactPhone']) ?: null, 'contact_email' => trim($data['contactEmail']) ?: null];
+        $this->root->update($set);
+        $this->invoice()?->update($set);
+        $this->dispatch('toast', message: 'Contact person saved.', type: 'success');
     }
 
     // --------------------------------------------------------------- files
@@ -131,7 +153,7 @@ class Show extends Component
     public function shareMessage(): string
     {
         $doc = $this->invoice() ?? $this->root;
-        $lines = ['Dear '.$doc->insurer_name.',', '',
+        $lines = ['Dear '.(trim($this->contactName) !== '' ? trim($this->contactName).' ('.$doc->insurer_name.')' : $doc->insurer_name).',', '',
             'Please find the documents for vehicle '.$doc->vehicle_reg.($doc->vehicle ? ' ('.$doc->vehicle.')' : '')
             .($doc->claim_no ? ', claim no. '.$doc->claim_no : '').($doc->insured_name ? ', insured '.$doc->insured_name : '').':', ''];
         foreach ($this->shareLinks() as [$label, $url]) {
@@ -164,8 +186,8 @@ class Show extends Component
             'seeCost'  => Doc::canSeeCost(),
             'links'    => $this->shareLinks(),
             'message'  => $msg,
-            'waUrl'    => 'https://wa.me/'.($insurer?->phone ? Phone::international($insurer->phone) : '').'?text='.rawurlencode($msg),
-            'mailUrl'  => 'mailto:'.($insurer?->email ?? '').'?subject='.rawurlencode($subject).'&body='.rawurlencode($msg),
+            'waUrl'    => 'https://wa.me/'.(trim($this->contactPhone) !== '' ? Phone::international($this->contactPhone) : '').'?text='.rawurlencode($msg),
+            'mailUrl'  => 'mailto:'.(filter_var(trim($this->contactEmail), FILTER_VALIDATE_EMAIL) ?: '').'?subject='.rawurlencode($subject).'&body='.rawurlencode($msg),
             'insurer'  => $insurer,
             'canDelete' => auth()->user()->hasRole(User::ADMIN, User::MANAGER),
         ]);

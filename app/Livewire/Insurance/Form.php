@@ -26,6 +26,9 @@ class Form extends Component
     public string $insurer_customer_id = '';
     public string $insurer_name = '';
     public string $insurer_vrn = '';
+    public string $contact_name = '';
+    public string $contact_phone = '';
+    public string $contact_email = '';
     public string $insurer_address = '';
     public string $insurer_tin = '';
     public string $claim_no = '';
@@ -85,7 +88,7 @@ class Form extends Component
     {
         $this->insurer_customer_id = (string) ($d->insurer_customer_id ?? '');
         $this->accident_date = $d->accident_date?->toDateString() ?? '';
-        foreach (['insurer_name', 'insurer_address', 'insurer_tin', 'insurer_vrn', 'claim_no', 'policy_no', 'insured_name', 'insured_phone', 'vehicle_reg', 'vehicle', 'chassis_no', 'notes'] as $f) {
+        foreach (['insurer_name', 'insurer_address', 'insurer_tin', 'insurer_vrn', 'contact_name', 'contact_phone', 'contact_email', 'claim_no', 'policy_no', 'insured_name', 'insured_phone', 'vehicle_reg', 'vehicle', 'chassis_no', 'notes'] as $f) {
             $this->$f = (string) $d->$f;
         }
         $num = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.') ?: '0';
@@ -140,6 +143,17 @@ class Form extends Component
         $this->insurer_address = (string) $c->address;
         $this->insurer_tin = (string) $c->tin;
         $this->insurer_vrn = (string) $c->vrn;
+        $this->fillContact();
+    }
+
+    /** The contact person used last time for this insurer, else the insurer's own phone and email. */
+    private function fillContact(): void
+    {
+        $last = Doc::where('insurer_name', trim($this->insurer_name))->where(fn ($q) => $q->whereNotNull('contact_phone')->orWhereNotNull('contact_email'))->latest('id')->first();
+        $c = $this->insurer_customer_id !== '' ? \App\Models\Customer::find((int) $this->insurer_customer_id) : null;
+        $this->contact_name = $this->contact_name ?: (string) ($last?->contact_name ?? '');
+        $this->contact_phone = $this->contact_phone ?: (string) ($last?->contact_phone ?? $c?->phone ?? '');
+        $this->contact_email = $this->contact_email ?: (string) ($last?->contact_email ?? $c?->email ?? '');
     }
 
     /** Picking an insurer we used before fills its address and TIN. */
@@ -150,6 +164,7 @@ class Form extends Component
             $this->insurer_address = $this->insurer_address ?: (string) $last->insurer_address;
             $this->insurer_tin = $this->insurer_tin ?: (string) $last->insurer_tin;
         }
+        $this->fillContact();
     }
 
     /**
@@ -203,6 +218,9 @@ class Form extends Component
             'lines.*.rate'       => 'required|numeric|min:0',
             'lines.*.cost'       => 'nullable|numeric|min:0',
             'labour_cost'        => 'nullable|numeric|min:0',
+            'contact_name'       => 'nullable|string|max:120',
+            'contact_phone'      => 'nullable|string|max:30',
+            'contact_email'      => 'nullable|email|max:150',
         ], ['lines.required' => 'Add at least one item.'], [
             'insurer_name' => 'insurance company', 'vehicle_reg' => 'registration number', 'chassis_no' => 'chassis / VIN (needed when there is no plate)',
             'lines.*.description' => 'particulars', 'lines.*.qty' => 'quantity', 'lines.*.rate' => 'price', 'lines.*.cost' => 'cost', 'labour_cost' => 'labour cost',
@@ -212,7 +230,9 @@ class Form extends Component
         $t = Doc::totals($this->lines, (float) $this->labour_charge, (float) $this->vat_rate);
         $data = [
             'date' => $this->date, 'insurer_name' => trim($this->insurer_name), 'insurer_address' => trim($this->insurer_address) ?: null,
-            'insurer_tin' => trim($this->insurer_tin) ?: null, 'insurer_vrn' => trim($this->insurer_vrn) ?: null, 'claim_no' => trim($this->claim_no) ?: null, 'policy_no' => trim($this->policy_no) ?: null,
+            'insurer_tin' => trim($this->insurer_tin) ?: null, 'insurer_vrn' => trim($this->insurer_vrn) ?: null,
+            'contact_name' => trim($this->contact_name) ?: null, 'contact_phone' => trim($this->contact_phone) ?: null, 'contact_email' => trim($this->contact_email) ?: null,
+            'claim_no' => trim($this->claim_no) ?: null, 'policy_no' => trim($this->policy_no) ?: null,
             'accident_date' => $this->accident_date ?: null,
             'insured_name' => trim($this->insured_name) ?: null, 'insured_phone' => trim($this->insured_phone) ?: null,
             'vehicle_reg' => Vehicle::normalizeReg($this->vehicle_reg), 'vehicle' => trim($this->vehicle) ?: null, 'chassis_no' => trim($this->chassis_no) ?: null,

@@ -55,7 +55,7 @@ class StampSignatureTest extends TestCase
         $this->assertSame(127, (imagecolorat($pic, 0, 0) >> 24) & 0x7F);      // white paper made see-through
 
         $doc = $this->doc();
-        $this->get(route('print.insurance', $doc))->assertSee($path)->assertSee('Prepared by')->assertSee('Without stamp');
+        $this->get(route('print.insurance', $doc))->assertSee($path)->assertDontSee('Prepared by')->assertSee('Without stamp');
         $this->get(route('print.insurance', $doc).'?nostamp')->assertSee($path)->assertDontSee('Stamp of');   // signature stays
 
         Livewire::test(Edit::class)->set('s.stamp_on_print', '0')->call('save')->assertHasNoErrors();
@@ -78,11 +78,11 @@ class StampSignatureTest extends TestCase
         Livewire::test(\App\Livewire\Profile\Signature::class)->set('signatureData', $png)->call('save')->assertHasNoErrors();
         $jumaSig = $juma->fresh()->signature_path;
         $this->assertNotNull($jumaSig);
-        $this->get(route('print.insurance', $doc))->assertSee($jumaSig)->assertSee('Juma Ali');
+        $this->get(route('print.insurance', $doc))->assertSee($jumaSig)->assertDontSee('Prepared by');
 
         $neema = User::factory()->role('manager')->create(['name' => 'Neema John']);
         $this->actingAs($neema);
-        $this->get(route('print.insurance', $doc))->assertDontSee($jumaSig)->assertSee('Neema John');
+        $this->get(route('print.insurance', $doc))->assertDontSee($jumaSig)->assertDontSee('Neema John');
     }
 
     public function test_the_issuing_users_own_signature_prints(): void
@@ -97,7 +97,7 @@ class StampSignatureTest extends TestCase
         $doc = $this->doc();
 
         $this->get(route('print.insurance', $doc))->assertSee('signatures/neema-ink.png')->assertDontSee('branding/company-ink.png')
-            ->assertSee('Prepared by: <b style="color:#16181B">Neema Juma</b>', false);
+            ->assertDontSee('Prepared by');
         // the signature stays when printing without the stamp
         $this->get(route('print.insurance', $doc).'?nostamp')->assertSee('signatures/neema-ink.png')->assertDontSee('Stamp of');
 

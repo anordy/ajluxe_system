@@ -152,6 +152,16 @@
             <div class="card lg:sticky lg:top-4">
                 <div class="card-header"><h2 class="card-title">Send to {{ $root->insurer_name }}</h2></div>
                 <div class="card-body space-y-3">
+                    <form wire:submit="saveContact" class="space-y-2 rounded-lg bg-ink-50 p-3">
+                        <p class="label">Contact person</p>
+                        <input class="input" wire:model.live.debounce.500ms="contactName" placeholder="Name" aria-label="Contact name">
+                        <div class="grid grid-cols-2 gap-2">
+                            <input type="tel" class="input" wire:model.live.debounce.500ms="contactPhone" placeholder="Phone / WhatsApp" aria-label="Contact phone">
+                            <input type="email" class="input" wire:model.live.debounce.500ms="contactEmail" placeholder="Email" aria-label="Contact email">
+                        </div>
+                        @error('contactEmail')<p class="error">{{ $message }}</p>@enderror
+                        <button class="btn-light btn-sm">Save contact</button>
+                    </form>
                     <fieldset class="space-y-1.5 text-sm">
                         <legend class="label">Include</legend>
                         <label class="flex items-center gap-2"><input type="checkbox" class="rounded border-ink-300 text-brand-600" wire:model.live="send.invoice"> {{ $inv ? 'Tax invoice '.$inv->number : 'Proforma '.$root->number }}</label>
@@ -170,8 +180,8 @@
                         <a href="{{ $waUrl }}" target="_blank" rel="noopener" class="btn-primary justify-center {{ $links ? '' : 'pointer-events-none opacity-50' }}">WhatsApp</a>
                         <a href="{{ $mailUrl }}" class="btn-dark justify-center {{ $links ? '' : 'pointer-events-none opacity-50' }}">Email</a>
                     </div>
-                    @if (! $insurer?->phone || ! $insurer?->email)
-                        <p class="hint">@if (! $insurer?->phone) No phone saved for this insurer: WhatsApp will ask who to send to. @endif @if (! $insurer?->email) No email saved: add it under Customers. @endif</p>
+                    @if (trim($contactPhone) === '' || trim($contactEmail) === '')
+                        <p class="hint">@if (trim($contactPhone) === '') No phone: WhatsApp will ask who to send to. @endif @if (trim($contactEmail) === '') No email: your mail app opens without an address. @endif</p>
                     @endif
                 </div>
             </div>

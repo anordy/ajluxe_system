@@ -63,6 +63,13 @@ class InsuranceClaimFlowTest extends TestCase
         Storage::disk('local')->assertExists($efd->path);
         $this->get(route('insurance.file', $efd))->assertOk();
 
+        // the contact person (changes from time to time) gets the message
+        $page->set('contactName', 'Mr. Mushi')->set('contactPhone', '0716121689')->call('saveContact')->assertHasNoErrors()
+            ->assertSee('wa.me/255716121689', false)->assertSee('Dear Mr. Mushi (CRDB Insurance)');
+        $this->assertSame('0716121689', $pf->fresh()->contact_phone);
+        $this->assertSame('0716121689', $inv->fresh()->contact_phone);
+        $page->set('contactPhone', '0754711117');
+
         // send: WhatsApp to the insurer's number, email to its address, with links that open without login
         $page->assertSee('wa.me/255754711117', false)->assertSee('mailto:claims@crdbins.example', false)
             ->assertSee('Tax invoice '.$inv->number)->assertSee('EFD receipt')->assertSee('Signed satisfaction note');
@@ -80,6 +87,11 @@ class InsuranceClaimFlowTest extends TestCase
         $this->actingAs(User::factory()->role(User::MANAGER)->create());
         Livewire::test(Show::class, ['insurance' => $pf])->set('payAmount', (string) $inv->grand_total)->call('savePay')->assertHasNoErrors();
         $this->assertSame('paid', $inv->fresh()->status);
+
+        // the next claim with this insurer starts with the same contact person
+        $crdb = Customer::where('name', 'CRDB Insurance')->first();
+        Livewire::test(Form::class)->set('insurer_customer_id', (string) $crdb->id)
+            ->assertSet('contact_name', 'Mr. Mushi')->assertSet('contact_phone', '0716121689');
 
         // only admin / manager or the uploader may remove a file
         $this->actingAs(User::factory()->role(User::WORKSHOP)->create());

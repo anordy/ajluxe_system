@@ -31,7 +31,7 @@ class InsuranceDocument extends Model
     ];
 
     protected $fillable = [
-        'type', 'number', 'date', 'status', 'proforma_id', 'insurer_customer_id', 'insurer_name', 'insurer_address', 'insurer_tin', 'insurer_vrn', 'claim_no', 'policy_no', 'accident_date',
+        'type', 'number', 'date', 'status', 'proforma_id', 'insurer_customer_id', 'insurer_name', 'insurer_address', 'insurer_tin', 'insurer_vrn', 'contact_name', 'contact_phone', 'contact_email', 'claim_no', 'policy_no', 'accident_date',
         'insured_name', 'insured_phone', 'vehicle_reg', 'vehicle', 'chassis_no', 'materials_total', 'labour_charge', 'labour_cost', 'vat_rate',
         'vat_amount', 'grand_total', 'cost_total', 'paid_amount', 'paid_on', 'payment_ref', 'notes', 'created_by',
     ];

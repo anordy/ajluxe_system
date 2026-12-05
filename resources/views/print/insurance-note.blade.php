@@ -34,10 +34,12 @@
     .statement { font-size: 14px; line-height: 2.5; text-align: left; }
     .blank { display: inline-block; border-bottom: 1.5px dotted #16181B; height: 1.1em; vertical-align: baseline; }
 
-    .signs { margin-top: 16mm; width: 70%; }
+    .signarea { margin-top: 16mm; display: flex; align-items: center; gap: 6mm; }
+    .signs { width: 62%; }
     .signs .row { display: grid; grid-template-columns: 24mm 4mm 1fr; align-items: end; height: 16mm; font-size: 13px; }   /* equal gaps */
     .signs .row span:first-child { font-weight: 700; }
     .signs .blank { width: 100%; }
+    .stampbox { flex: 1; display: flex; justify-content: center; }
     .foot { display: flex; height: 40px; }
     .foot .a { background: #E31B23; color: #fff; font-weight: 900; letter-spacing: 1.5px; font-size: 13px; display: flex; align-items: center; padding: 0 36px 0 13mm; clip-path: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%); white-space: nowrap; }
     .foot .b { flex: 1; background: #16181B; color: #fff; margin-left: -14px; clip-path: polygon(20px 0, 100% 0, 100% 100%, 0 100%); display: flex; align-items: center; justify-content: flex-end; gap: 22px; padding: 0 13mm 0 36px; font-size: 11px; font-weight: 600; }
@@ -71,17 +73,23 @@
     <div class="body">
         {{-- left blank on purpose: the owner fills it in by hand, as required --}}
         <p class="statement">
-            I hereby acknowledge that I have received from <b>{{ $bn }}</b> my motor vehicle with
+            I hereby acknowledge that I have received from <span class="blank" style="width:55mm"></span> my motor vehicle with
             Registration Number <span class="blank" style="width:62mm"></span> which has been repaired to my satisfaction,
             and I admit that the payment of account for such repairs by <span class="blank" style="width:88mm"></span>
             is in full discharge of my claim upon the said company in respect of damage following an accident which occurred
             on the <span class="blank" style="width:20mm"></span> day of <span class="blank" style="width:45mm"></span>.
         </p>
 
-        <div class="signs">
-            <div class="row"><span>Name</span><span>:</span><span class="blank"></span></div>
-            <div class="row"><span>Signature</span><span>:</span><span class="blank"></span></div>
-            <div class="row"><span>Date</span><span>:</span><span class="blank"></span></div>
+        <div class="signarea">
+            <div class="signs">
+                <div class="row"><span>Name</span><span>:</span><span class="blank"></span></div>
+                <div class="row"><span>Signature</span><span>:</span><span class="blank"></span></div>
+                <div class="row"><span>Date</span><span>:</span><span class="blank"></span></div>
+            </div>
+            {{-- the garage's stamp with the day the note is printed, beside the lines --}}
+            @if (setting('stamp_on_print', '1') === '1' && ! request()->has('nostamp'))
+                <div class="stampbox"><x-print.stamp size="40mm" style="transform:rotate(-8deg)" /></div>
+            @endif
         </div>
     </div>
 

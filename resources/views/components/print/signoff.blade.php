@@ -15,6 +15,6 @@
         <x-print.stamp size="33mm" style="position:absolute;left:40%;bottom:4mm;transform:translateX(-50%) rotate(-8deg);mix-blend-mode:multiply" />
     @endif
     <div style="border-top:1.5px solid #16181B;padding-top:5px;font-size:10px;color:#444">
-        {{ $label ?? 'Authorised signature & stamp — '.setting('business_name') }}@if ($u)<br>Prepared by: <b style="color:#16181B">{{ $u->name }}</b>@endif
+        {{ $label ?? 'Authorised signature & stamp — '.setting('business_name') }}
     </div>
 </div>

@@ -24,6 +24,15 @@
                 <div class="sm:col-span-2"><label class="label" for="addr">Address</label><input id="addr" class="input" wire:model="insurer_address" placeholder="P.O Box 268, Dar es Salaam"></div>
                 <div><label class="label" for="itin">Insurer TIN</label><input id="itin" class="input" wire:model="insurer_tin"></div>
                 <div><label class="label" for="ivrn">Insurer VRN</label><input id="ivrn" class="input" wire:model="insurer_vrn"></div>
+                <div class="sm:col-span-2 rounded-lg bg-ink-50 p-3">
+                    <p class="label mb-2">Contact person at the insurer <span class="font-normal normal-case text-ink-400">— WhatsApp and email go here</span></p>
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        <div><label class="label" for="cn">Name</label><input id="cn" class="input" wire:model="contact_name" placeholder="e.g. Mr. Mushi, claims"></div>
+                        <div><label class="label" for="cp">Phone / WhatsApp</label><input id="cp" type="tel" class="input" wire:model="contact_phone" placeholder="0754 000 000"></div>
+                        <div><label class="label" for="ce">Email</label><input id="ce" type="email" class="input" wire:model="contact_email" placeholder="claims@…">@error('contact_email')<p class="error">{{ $message }}</p>@enderror</div>
+                    </div>
+                    <p class="hint mt-1">Filled from the last claim with this insurer. Change it when the contact person changes.</p>
+                </div>
                 <div class="sm:col-span-2"><label class="label" for="dt">Date *</label><input id="dt" type="date" class="input" wire:model="date">@error('date')<p class="error">{{ $message }}</p>@enderror</div>
                 <div><label class="label" for="cl">Claim number</label><input id="cl" class="input" wire:model="claim_no"></div>
                 <div><label class="label" for="po">Policy number</label><input id="po" class="input" wire:model="policy_no"></div>
