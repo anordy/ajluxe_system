@@ -81,13 +81,7 @@ class Index extends Component
             'payDate'   => 'required|date|before_or_equal:today',
             'payRef'    => 'nullable|string|max:100',
         ], [], ['payAmount' => 'amount', 'payDate' => 'date', 'payRef' => 'reference']);
-        $paid = round((float) $doc->paid_amount + (float) $this->payAmount, 2);
-        $doc->update([
-            'paid_amount' => $paid, 'paid_on' => $this->payDate,
-            'payment_ref' => trim(collect([$doc->payment_ref, $this->payRef])->filter()->implode(' · ')) ?: null,
-            'status' => $paid >= (float) $doc->grand_total - 0.009 ? 'paid' : 'part_paid',
-        ]);
-        Audit::log('Insurance', 'PAYMENT', $doc->number, money($this->payAmount).' '.$this->payRef);
+        $doc->recordPayment((float) $this->payAmount, $this->payDate, trim($this->payRef) ?: null);
         $this->payingId = null;
         $this->dispatch('toast', message: 'Payment recorded on '.$doc->number.'.', type: 'success');
     }

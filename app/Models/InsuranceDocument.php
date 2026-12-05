@@ -31,7 +31,7 @@ class InsuranceDocument extends Model
     ];
 
     protected $fillable = [
-        'type', 'number', 'date', 'status', 'proforma_id', 'insurer_customer_id', 'insurer_name', 'insurer_address', 'insurer_tin', 'insurer_vrn', 'claim_no', 'policy_no',
+        'type', 'number', 'date', 'status', 'proforma_id', 'insurer_customer_id', 'insurer_name', 'insurer_address', 'insurer_tin', 'insurer_vrn', 'claim_no', 'policy_no', 'accident_date',
         'insured_name', 'insured_phone', 'vehicle_reg', 'vehicle', 'chassis_no', 'materials_total', 'labour_charge', 'labour_cost', 'vat_rate',
         'vat_amount', 'grand_total', 'cost_total', 'paid_amount', 'paid_on', 'payment_ref', 'notes', 'created_by',
     ];
@@ -39,7 +39,7 @@ class InsuranceDocument extends Model
     protected function casts(): array
     {
         return [
-            'date' => 'date', 'paid_on' => 'date', 'materials_total' => 'decimal:2', 'labour_charge' => 'decimal:2',
+            'date' => 'date', 'accident_date' => 'date', 'paid_on' => 'date', 'materials_total' => 'decimal:2', 'labour_charge' => 'decimal:2',
             'vat_rate' => 'decimal:2', 'vat_amount' => 'decimal:2', 'grand_total' => 'decimal:2', 'paid_amount' => 'decimal:2',
             'labour_cost' => 'decimal:2', 'cost_total' => 'decimal:2',
         ];
@@ -57,6 +57,36 @@ class InsuranceDocument extends Model
     public function profit(): float
     {
         return round((float) $this->grand_total - (float) $this->vat_amount - (float) $this->cost_total, 2);
+    }
+
+    /** The claim this document belongs to: its proforma, or itself (a proforma, or a tax invoice made without one). */
+    public function caseRoot(): self
+    {
+        return $this->proforma_id && $this->proforma ? $this->proforma : $this;
+    }
+
+    /** Files kept with the claim (stored on the claim's root document). */
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(InsuranceAttachment::class)->latest('id');
+    }
+
+    /** Links the insurer can open without logging in: the printed tax invoice / proforma, or the blank satisfaction note. */
+    public function shareUrl(string $what = 'invoice', int $days = 30): string
+    {
+        return \Illuminate\Support\Facades\URL::temporarySignedRoute('share.insurance', now()->addDays($days), ['doc' => $this->id, 'what' => $what]);
+    }
+
+    /** Record money received from the insurer on a tax invoice. */
+    public function recordPayment(float $amount, string $date, ?string $ref): void
+    {
+        $paid = round((float) $this->paid_amount + $amount, 2);
+        $this->update([
+            'paid_amount' => $paid, 'paid_on' => $date,
+            'payment_ref' => trim(collect([$this->payment_ref, $ref])->filter()->implode(' · ')) ?: null,
+            'status' => $paid >= (float) $this->grand_total - 0.009 ? 'paid' : 'part_paid',
+        ]);
+        \App\Support\Audit::log('Insurance', 'PAYMENT', $this->number, money($amount).' '.$ref);
     }
 
     public function items(): HasMany

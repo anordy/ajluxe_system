@@ -30,6 +30,7 @@ class Form extends Component
     public string $insurer_tin = '';
     public string $claim_no = '';
     public string $policy_no = '';
+    public string $accident_date = '';
     public string $insured_name = '';
     public string $insured_phone = '';
     public string $vehicle_reg = '';
@@ -83,6 +84,7 @@ class Form extends Component
     private function fillFrom(Doc $d): void
     {
         $this->insurer_customer_id = (string) ($d->insurer_customer_id ?? '');
+        $this->accident_date = $d->accident_date?->toDateString() ?? '';
         foreach (['insurer_name', 'insurer_address', 'insurer_tin', 'insurer_vrn', 'claim_no', 'policy_no', 'insured_name', 'insured_phone', 'vehicle_reg', 'vehicle', 'chassis_no', 'notes'] as $f) {
             $this->$f = (string) $d->$f;
         }
@@ -186,6 +188,7 @@ class Form extends Component
             'insurer_customer_id' => 'nullable|integer|exists:customers,id',
             'claim_no'           => 'nullable|string|max:60',
             'policy_no'          => 'nullable|string|max:60',
+            'accident_date'      => 'nullable|date|before_or_equal:today',
             'insured_name'       => 'nullable|string|max:255',
             'insured_phone'      => 'nullable|string|max:40',
             'vehicle_reg'        => 'required|string|max:20',
@@ -210,6 +213,7 @@ class Form extends Component
         $data = [
             'date' => $this->date, 'insurer_name' => trim($this->insurer_name), 'insurer_address' => trim($this->insurer_address) ?: null,
             'insurer_tin' => trim($this->insurer_tin) ?: null, 'insurer_vrn' => trim($this->insurer_vrn) ?: null, 'claim_no' => trim($this->claim_no) ?: null, 'policy_no' => trim($this->policy_no) ?: null,
+            'accident_date' => $this->accident_date ?: null,
             'insured_name' => trim($this->insured_name) ?: null, 'insured_phone' => trim($this->insured_phone) ?: null,
             'vehicle_reg' => Vehicle::normalizeReg($this->vehicle_reg), 'vehicle' => trim($this->vehicle) ?: null, 'chassis_no' => trim($this->chassis_no) ?: null,
             'materials_total' => $t['materials'], 'labour_charge' => max(0, (float) $this->labour_charge), 'vat_rate' => (float) $this->vat_rate,
@@ -249,7 +253,10 @@ class Form extends Component
 
         session()->flash('toast', ['message' => $doc->number.' saved.', 'type' => 'success']);
 
-        return $this->redirect(route('insurance.index', ['tab' => $doc->type, 'printed' => $doc->id]), navigate: true);
+        // straight to the claim page: print, upload the EFD receipt / signed note, send to the insurer
+        session()->flash('toast', $doc->number.' saved.');
+
+        return $this->redirect(route('insurance.show', $doc), navigate: true);
     }
 
     /** What we paid: each line's cost × qty, plus what we pay for labour. */

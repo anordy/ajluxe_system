@@ -125,6 +125,8 @@ Route::middleware(['staff.host', 'auth:web'])->group(function () {   // staff lo
             Route::get('/insurance', Livewire\Insurance\Index::class)->name('insurance.index');
             Route::get('/insurance/new', Livewire\Insurance\Form::class)->name('insurance.create');
             Route::get('/insurance/{insurance}/edit', Livewire\Insurance\Form::class)->name('insurance.edit');
+            Route::get('/insurance/{insurance}', Livewire\Insurance\Show::class)->whereNumber('insurance')->name('insurance.show');
+            Route::get('/insurance/files/{attachment}', [\App\Http\Controllers\InsuranceFileController::class, 'show'])->name('insurance.file');
         });
         Route::get('/invoices', Livewire\Invoices\Index::class)->middleware('perm:sales.view')->name('invoices.index');
         Route::get('/invoices/{invoice}', Livewire\Sales\Show::class)->middleware('perm:sales.view,pos')->name('invoices.show');
@@ -163,6 +165,7 @@ Route::middleware(['staff.host', 'auth:web'])->group(function () {   // staff lo
             Route::get('/purchase-order/{purchaseOrder}', 'purchaseOrder')->name('purchase-order');
             Route::get('/return/{stockReturn}', 'stockReturn')->name('return');
             Route::get('/insurance/{insuranceDocument}', 'insurance')->name('insurance');
+            Route::get('/insurance/{insuranceDocument}/satisfaction-note', 'insuranceNote')->name('insurance-note');
         });
 
         // ---- Reports & import (Phase 5) ----
@@ -174,4 +177,11 @@ Route::middleware(['staff.host', 'auth:web'])->group(function () {   // staff lo
         Route::post('/import/upload', ImportUploadController::class)->middleware('role:admin')->name('import.upload');
         Route::get('/import/template/{type}', [ReportExportController::class, 'template'])->middleware('role:admin')->name('import.template');
     });
+});
+
+// Share links sent to insurers (WhatsApp / email): signed and expiring, no login needed.
+Route::middleware(['signed', 'throttle:60,1'])->group(function () {
+    Route::get('/s/insurance/{doc}/{what}', [\App\Http\Controllers\InsuranceFileController::class, 'sharedPrint'])
+        ->whereIn('what', ['invoice', 'note'])->name('share.insurance');
+    Route::get('/s/insurance-file/{attachment}', [\App\Http\Controllers\InsuranceFileController::class, 'shared'])->name('share.insurance-file');
 });

@@ -12,6 +12,7 @@
             <span><b>{{ $saved->number }}</b> is saved: {{ $saved->insurer_name }} · {{ $saved->vehicle_reg }} · {{ money($saved->grand_total) }}</span>
             <span class="flex gap-2">
                 <a href="{{ route('print.insurance', $saved) }}" target="_blank" class="btn-dark btn-sm"><x-icon name="printer" class="h-4 w-4" /> Print / PDF</a>
+                <a href="{{ route('print.insurance-note', $saved) }}" target="_blank" class="btn-light btn-sm">Satisfaction note</a>
                 <button type="button" class="btn-light btn-sm" wire:click="$set('justSaved', null)">Close</button>
             </span>
         </div>
@@ -45,7 +46,7 @@
                 @forelse ($rows as $d)
                     <tr wire:key="ins{{ $d->id }}">
                         <td class="whitespace-nowrap">
-                            <div class="font-mono font-semibold text-ink-900">{{ $d->number }}</div>
+                            <a href="{{ route('insurance.show', $d) }}" wire:navigate class="font-mono font-semibold text-ink-900 hover:text-brand-600 hover:underline">{{ $d->number }}</a>
                             <div class="text-xs text-ink-400">{{ $d->isProforma() ? 'Proforma' : 'Tax invoice' }}
                                 @if ($d->proforma) · from {{ $d->proforma->number }} @endif
                                 @if ($d->taxInvoice) · {{ $d->taxInvoice->number }} @endif</div>
@@ -56,12 +57,14 @@
                             <div class="text-xs text-ink-400">{{ $d->vehicle }}@if ($d->insured_name) · {{ $d->insured_name }}@endif</div></td>
                         <td class="whitespace-nowrap text-right font-semibold">{{ money($d->grand_total) }}
                             @if (! $d->isProforma() && (float) $d->paid_amount > 0 && $d->balance() > 0)<div class="text-xs font-normal text-brand-600">owes {{ money($d->balance()) }}</div>@endif</td>
-                        @if ($seeCost)<td class="whitespace-nowrap text-right">@if ((float) $d->cost_total > 0)<span class="font-semibold {{ $d->profit() < 0 ? 'text-brand-600' : 'text-emerald-700' }}">{{ money($d->profit()) }}</span><div class="text-xs text-ink-400">cost {{ money($d->cost_total) }}</div>@else<span class="text-ink-300">—</span>@endif</td>@endif
+                        @if ($seeCost)<td class="whitespace-nowrap text-right">@if ((float) $d->cost_total > 0 && $d->isProforma())<span class="text-ink-400" title="Only the tax invoice's profit counts">{{ money($d->profit()) }}</span><div class="text-xs text-ink-400">expected</div>@elseif ((float) $d->cost_total > 0)<span class="font-semibold {{ $d->profit() < 0 ? 'text-brand-600' : 'text-emerald-700' }}">{{ money($d->profit()) }}</span><div class="text-xs text-ink-400">cost {{ money($d->cost_total) }}</div>@else<span class="text-ink-300">—</span>@endif</td>@endif
                         <td class="whitespace-nowrap"><span class="{{ \App\Models\InsuranceDocument::BADGES[$d->status] ?? 'badge-gray' }}">{{ \App\Models\InsuranceDocument::STATUSES[$d->status] ?? $d->status }}</span>
                             @if ($d->status === 'paid' && $d->paid_on)<div class="text-xs text-ink-400">{{ $d->paid_on->format('d M Y') }}</div>@endif</td>
                         <td class="whitespace-nowrap text-right">
                             <div class="flex items-center justify-end gap-1">
+                                <a href="{{ route('insurance.show', $d) }}" wire:navigate class="btn-light btn-sm">Open claim</a>
                                 <a href="{{ route('print.insurance', $d) }}" target="_blank" class="btn-icon" title="Print / PDF" aria-label="Print {{ $d->number }}"><x-icon name="printer" class="h-4 w-4" /></a>
+                                <a href="{{ route('print.insurance-note', $d) }}" target="_blank" class="btn-icon" title="Repairs satisfaction note" aria-label="Satisfaction note for {{ $d->number }}"><x-icon name="check" class="h-4 w-4" /></a>
                                 @if (! in_array($d->status, ['cancelled', 'invoiced', 'paid'], true))
                                     <a href="{{ route('insurance.edit', $d) }}" wire:navigate class="btn-icon" title="Edit" aria-label="Edit {{ $d->number }}"><x-icon name="pencil" class="h-4 w-4" /></a>
                                 @endif

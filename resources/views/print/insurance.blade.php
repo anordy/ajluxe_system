@@ -87,12 +87,17 @@
 </head>
 <body>
 <div class="toolbar no-print">
+@if ($public ?? false)
+    <button class="dark" onclick="window.print()">Print / Save PDF</button>
+@else
     <button onclick="window.close()">Close</button>
     @if (setting('stamp_on_print', '1') === '1')
         @if (request()->has('nostamp')) <button onclick="location.href=location.pathname+'?noprint'">With stamp</button>
         @else <button onclick="location.href=location.pathname+'?noprint&amp;nostamp'">Without stamp</button> @endif
     @endif
+    <button onclick="location.href='{{ route('print.insurance-note', $doc) }}?noprint'">Satisfaction note</button>
     <button class="dark" onclick="window.print()">Print / Save PDF</button>
+@endif
 </div>
 <div class="page">
     @if ($doc->status === 'cancelled') <div class="stamp cancel">CANCELLED</div>
@@ -171,7 +176,7 @@
         </div>
 
         <div class="sign">
-            <x-print.signoff />
+            <x-print.signoff :user="$doc->creator" />
         </div>
         <div class="thanks">THANK YOU FOR YOUR BUSINESS</div>
     </div>
@@ -181,7 +186,7 @@
         <div class="b">@foreach (array_slice($pay, 1, 2) as $p) <span>{{ $p }}</span> @endforeach</div>
     </div>
 </div>
-@unless (request()->has('noprint'))
+@unless (request()->has('noprint') || ($public ?? false))
     <script>window.addEventListener('load', () => setTimeout(() => window.print(), 300));</script>
 @endunless
 </body>

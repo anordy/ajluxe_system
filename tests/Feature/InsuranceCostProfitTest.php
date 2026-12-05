@@ -46,7 +46,7 @@ class InsuranceCostProfitTest extends TestCase
         $this->assertEquals(700000, (float) $doc->items[1]->cost);
         $this->assertEquals(2030000, $doc->profit());
 
-        Livewire::test(Index::class)->assertSee('2,030,000')->assertSee('3,650,000');
+        Livewire::test(Index::class)->assertSee('2,030,000')->assertSee('expected');   // a proforma's profit is only expected: the tax invoice's counts
     }
 
     public function test_costs_never_appear_on_the_print(): void

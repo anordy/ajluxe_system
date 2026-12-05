@@ -120,6 +120,14 @@ class PrintController extends Controller
         return view('print.insurance', ['doc' => $insuranceDocument]);
     }
 
+    /** Repairs Satisfaction Note: the car owner signs it when collecting the car after an insurance repair. */
+    public function insuranceNote(\App\Models\InsuranceDocument $insuranceDocument)
+    {
+        $this->allow('insurance');
+
+        return view('print.insurance-note', ['doc' => $insuranceDocument]);
+    }
+
     private function allow(string ...$permissions): void
     {
         abort_unless(auth()->user()?->allows(...$permissions), 403);
