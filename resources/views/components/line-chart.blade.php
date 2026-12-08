@@ -25,6 +25,36 @@
     $x = fn ($i) => $n > 1 ? 14 + $i * ($W - 28) / ($n - 1) : $W / 2;
     $y = fn ($v) => $H - 8 - (($v - $bottom) / max($top - $bottom, 1)) * ($H - 16);
     $labelEvery = max(1, (int) ceil($n / 12));
+    $dots = $n <= 40;   // with many days, dots only appear on hover
+    /*
+     * Smooth line through the points (monotone cubic, Fritsch–Carlson): it bends gently but never
+     * swings above / below the real values between two points, so a curve can't suggest a dip that wasn't there.
+     */
+    $smooth = function (array $pts): string {
+        $c = count($pts);
+        if ($c === 0) return '';
+        if ($c === 1) return 'M'.$pts[0][0].','.$pts[0][1];
+        $dx = $dy = $m = [];
+        for ($i = 0; $i < $c - 1; $i++) {
+            $dx[$i] = $pts[$i + 1][0] - $pts[$i][0];
+            $dy[$i] = $pts[$i + 1][1] - $pts[$i][1];
+            $m[$i] = $dx[$i] != 0 ? $dy[$i] / $dx[$i] : 0;
+        }
+        $t = [$m[0]];
+        for ($i = 1; $i < $c - 1; $i++) {
+            $t[$i] = ($m[$i - 1] * $m[$i] <= 0) ? 0 : (3 * ($dx[$i - 1] + $dx[$i])) / ((2 * $dx[$i] + $dx[$i - 1]) / $m[$i - 1] + ($dx[$i] + 2 * $dx[$i - 1]) / $m[$i]);
+        }
+        $t[$c - 1] = $m[$c - 2];
+        $d = 'M'.round($pts[0][0], 2).','.round($pts[0][1], 2);
+        for ($i = 0; $i < $c - 1; $i++) {
+            $h = $dx[$i] / 3;
+            $d .= ' C'.round($pts[$i][0] + $h, 2).','.round($pts[$i][1] + $t[$i] * $h, 2)
+                .' '.round($pts[$i + 1][0] - $h, 2).','.round($pts[$i + 1][1] - $t[$i + 1] * $h, 2)
+                .' '.round($pts[$i + 1][0], 2).','.round($pts[$i + 1][1], 2);
+        }
+
+        return $d;
+    };
     $uid = 'lc'.substr(md5(json_encode($data).json_encode($keys)), 0, 6);
 @endphp
 <div x-data="{ tip: null, table: false }" class="relative">
@@ -49,8 +79,8 @@
                         <line x1="0" x2="{{ $W }}" y1="{{ $y($t) }}" y2="{{ $y($t) }}" stroke="{{ $t == 0 ? '#c5c8ce' : '#eef0f2' }}" stroke-width="1" vector-effect="non-scaling-stroke" />
                     @endforeach
                     @foreach ($keys as $k)
-                        <polyline fill="none" stroke="{{ $colors[$k] }}" stroke-width="{{ $k === 'all' ? 2.5 : 2 }}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"
-                                  points="{{ collect($data)->map(fn ($d, $i) => round($x($i), 1).','.round($y((float) ($d[$k] ?? 0)), 1))->implode(' ') }}" />
+                        <path fill="none" stroke="{{ $colors[$k] }}" stroke-width="{{ in_array($k, ['all', 'total'], true) ? 2.5 : 2 }}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"
+                              d="{{ $smooth(collect($data)->values()->map(fn ($d, $i) => [$x($i), $y((float) ($d[$k] ?? 0))])->all()) }}" />
                     @endforeach
                 </svg>
                 {{-- crosshair --}}
@@ -60,7 +90,7 @@
                 @foreach ($keys as $k)
                     @foreach ($data as $i => $d)
                         <span class="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white"
-                              :class="tip === {{ $i }} ? 'scale-150' : ''"
+                              @if ($dots) :class="tip === {{ $i }} ? 'scale-150' : ''" @else x-show="tip === {{ $i }}" x-cloak @endif
                               style="left: {{ $x($i) / $W * 100 }}%; top: {{ $y((float) ($d[$k] ?? 0)) / $H * 100 }}%; background: {{ $colors[$k] }}"></span>
                     @endforeach
                 @endforeach

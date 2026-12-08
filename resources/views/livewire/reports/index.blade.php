@@ -80,7 +80,11 @@
         </div>
         <div class="card p-5">
             <h3 class="card-title mb-4">Sales by {{ count($data['daily']) && strlen($data['daily'][0]['date']) === 7 ? 'month' : 'day' }} — {{ $period }}</h3>
-            <x-column-chart :data="$data['daily']" :series="array_filter(['garage' => $isG ? 'Garage' : null, 'counter' => $isS ? 'Spare parts' : null])" />
+            @php
+                $dSeries = array_filter(['garage' => $isG ? 'Garage' : null, 'counter' => $isS ? 'Spare parts' : null, 'total' => $isG && $isS ? 'Whole business' : null]);
+                $dData = array_map(fn ($d) => $d + ['total' => (float) ($d['garage'] ?? 0) + (float) ($d['counter'] ?? 0)], $data['daily']);
+            @endphp
+            <x-line-chart :data="$dData" :series="$dSeries" :colors="['garage' => '#2a78d6', 'counter' => '#eb6834', 'total' => '#16181b']" :height="240" first="Date" />
         </div>
         <div class="card overflow-hidden">
             <div class="card-header"><h3 class="card-title">Breakdown</h3></div>
