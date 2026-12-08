@@ -174,11 +174,22 @@
                     </fieldset>
 
                     <textarea readonly rows="9" class="input font-mono text-xs leading-relaxed" aria-label="Message">{{ $message }}</textarea>
-                    <p class="hint">The links open without logging in and stop working after 30 days.</p>
-
-                    <div class="grid grid-cols-2 gap-2">
-                        <a href="{{ $waUrl }}" target="_blank" rel="noopener" class="btn-primary justify-center {{ $links ? '' : 'pointer-events-none opacity-50' }}">WhatsApp</a>
-                        <a href="{{ $mailUrl }}" class="btn-dark justify-center {{ $links ? '' : 'pointer-events-none opacity-50' }}">Email</a>
+                    <div x-data="{ busy: false, note: '' }" class="space-y-2">
+                        @php $payload = ['items' => array_map(fn ($i) => ['kind' => $i[1], 'url' => $i[2], 'name' => $i[3]], $items), 'text' => $message, 'title' => $root->vehicle_reg, 'waUrl' => $waUrl, 'mailUrl' => $mailUrl]; @endphp
+                        <div class="grid grid-cols-2 gap-2">
+                            @foreach (['whatsapp' => ['WhatsApp', 'btn-primary'], 'email' => ['Email', 'btn-dark']] as $via => [$label, $cls])
+                                <button type="button" class="{{ $cls }} justify-center" @disabled(! $items) x-bind:disabled="busy"
+                                        x-on:click="busy = true; note = 'Preparing the PDF files…';
+                                            window.ajClaimShare(Object.assign(@js($payload), { via: '{{ $via }}' }))
+                                                .then(r => note = r === 'downloaded' ? 'The files were downloaded. Attach them to the {{ $via === 'email' ? 'email' : 'WhatsApp chat' }} that opened.' : (r === 'shared' ? 'Sent to the share menu.' : ''))
+                                                .catch(e => note = 'Could not prepare the files: ' + e.message)
+                                                .finally(() => busy = false)">{{ $label }}</button>
+                            @endforeach
+                        </div>
+                        <button type="button" class="btn-light btn-sm w-full justify-center" @disabled(! $items) x-bind:disabled="busy"
+                                x-on:click="busy = true; note = 'Preparing the PDF files…'; window.ajClaimShare(Object.assign(@js($payload), { via: 'download' })).then(() => note = 'Downloaded.').catch(e => note = e.message).finally(() => busy = false)">Download the files (PDF)</button>
+                        <p class="hint" x-show="note" x-text="note"></p>
+                        <p class="hint">The documents are sent as PDF files, with no links. On a phone the share menu opens (choose WhatsApp or Mail); on a computer the files download and WhatsApp / your mail app opens so you can attach them.</p>
                     </div>
                     @if (trim($contactPhone) === '' || trim($contactEmail) === '')
                         <p class="hint">@if (trim($contactPhone) === '') No phone: WhatsApp will ask who to send to. @endif @if (trim($contactEmail) === '') No email: your mail app opens without an address. @endif</p>

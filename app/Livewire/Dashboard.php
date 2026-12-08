@@ -58,6 +58,38 @@ class Dashboard extends Component
         return [$from->toDateString(), $to->toDateString(), $prevFrom->toDateString(), $prevTo->toDateString()];
     }
 
+    /**
+     * Profit and sales for each of the last 12 months (this month so far), garage vs spare parts.
+     * Counted on the day the car came in / the part was sold, like Reports. Kept for 10 minutes.
+     */
+    public static function monthly(bool $garageOnly = false): array
+    {
+        $rows = \Illuminate\Support\Facades\Cache::remember('dash.monthly.'.today()->toDateString().'.'.now()->format('H').floor(now()->minute / 10), 600, function () {
+            $r = app(Reports::class);
+            $out = [];
+            for ($i = 11; $i >= 0; $i--) {
+                $m = today()->startOfMonth()->subMonthsNoOverflow($i);
+                $p = $r->profit($m->toDateString(), ($i === 0 ? today() : $m->copy()->endOfMonth())->toDateString());
+                $g = Reports::profitFor($p, 'garage');
+                $s = Reports::profitFor($p, 'spares');
+                $out[] = ['label' => $m->format('F Y').($i === 0 ? ' (so far)' : ''), 'short' => $m->format('M'),
+                    'profit' => ['garage' => round($g['profit']), 'spares' => round($s['profit']), 'all' => round($p['profit'])],
+                    'sales'  => ['garage' => round($g['revenue']), 'spares' => round($s['revenue']), 'all' => round($p['revenue'])]];
+            }
+
+            // last month up to the same day, to compare this month so far fairly
+            $prev = today()->subMonthNoOverflow();
+            $pp = $r->profit($prev->copy()->startOfMonth()->toDateString(), $prev->toDateString());
+            $out[11]['compare'] = ['garage' => round(Reports::profitFor($pp, 'garage')['profit']), 'spares' => round(Reports::profitFor($pp, 'spares')['profit']), 'all' => round($pp['profit'])];
+
+            return $out;
+        });
+        $pick = fn ($what) => array_map(fn ($m) => ['label' => $m['label'], 'short' => $m['short']]
+            + ($garageOnly ? ['garage' => $m[$what]['garage']] : $m[$what]), $rows);
+
+        return ['profit' => $pick('profit'), 'sales' => $pick('sales'), 'compare' => $rows[11]['compare'] ?? []];
+    }
+
     public function render()
     {
         $user = auth()->user();
@@ -86,6 +118,7 @@ class Dashboard extends Component
                 'topParts'    => $analytics->topParts($from, $to, 8, $b === 'garage' ? 'garage' : null),
                 'topServices' => app(Reports::class)->topServices($from, $to, 6),
                 'stockValue'  => (float) DB::table('parts')->whereNull('deleted_at')->where('is_active', true)->where('stock_qty', '>', 0)->selectRaw('sum(stock_qty * purchase_price) as v')->value('v'),
+                'monthly'     => self::monthly($garageOnly),
                 'payable'     => (float) DB::table('purchase_orders')->whereIn('status', ['ordered', 'partial', 'received'])->sum('balance'),
             ];
         }

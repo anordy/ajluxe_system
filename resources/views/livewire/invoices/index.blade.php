@@ -1,12 +1,19 @@
 <div class="space-y-5">
-    <div class="grid gap-4 sm:grid-cols-3">
-        <div class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Outstanding (owed to you)</p><p class="mt-1 text-2xl font-extrabold {{ $outstanding > 0 ? 'text-brand-600' : 'text-ink-900' }}">{{ money($outstanding) }}</p></div>
-        <div class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Received today</p><p class="mt-1 text-2xl font-extrabold text-ink-900">{{ money($todayIn) }}</p></div>
-        <div class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide text-ink-400">Received this month</p><p class="mt-1 text-2xl font-extrabold text-ink-900">{{ money($monthIn) }}</p></div>
+    <div class="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
+        <div class="card col-span-2 min-w-0 p-5 md:col-span-1"><p class="text-xs font-semibold uppercase tracking-wide text-ink-400" title="Owed to you">Outstanding</p><p class="mt-1 whitespace-nowrap text-lg font-extrabold 2xl:text-2xl {{ $outstanding > 0 ? 'text-brand-600' : 'text-ink-900' }}">{{ money($outstanding) }}</p></div>
+        @foreach ($periods as $label => $p)
+            <div class="card min-w-0 p-5" title="Since {{ $p['from']->format('D d M Y') }}">
+                <p class="text-xs font-semibold uppercase tracking-wide text-ink-400">{{ $label }}</p>
+                <p class="mt-1 whitespace-nowrap text-lg font-extrabold text-ink-900 2xl:text-2xl">{{ money($p['in']) }}</p>
+                <p class="mt-0.5 text-xs text-ink-500">received</p>
+                <p class="truncate text-xs text-ink-500">sales {{ money($p['sold']) }}</p>
+            </div>
+        @endforeach
     </div>
+    @if (in_array($kind, ['garage', 'counter'], true))<p class="hint -mt-2">Totals above are for {{ $kind === 'garage' ? 'the garage' : 'spare parts' }} only.</p>@endif
 
     <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div class="grid w-full grid-cols-2 gap-1 rounded-lg bg-ink-100 p-1 lg:w-64">
+        <div class="grid w-full shrink-0 grid-cols-2 gap-1 rounded-lg bg-ink-100 p-1 lg:w-56">
             @foreach (['invoices' => 'Invoices', 'payments' => 'Payments'] as $key => $label)
                 <button wire:click="$set('view', @js($key))" class="rounded-md py-1.5 text-sm font-semibold {{ $view === $key ? 'bg-white text-ink-900 shadow-sm' : 'text-ink-500' }}">{{ $label }}</button>
             @endforeach

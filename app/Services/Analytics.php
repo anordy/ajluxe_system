@@ -192,8 +192,9 @@ class Analytics
         $srcProfit = $sold->sum('sourcedProfit');
         $perSup = [];
         foreach ($sold as $r) {
-            foreach ($r['sourcedBy'] as $sid => [$sales, $profit]) {
-                $perSup[$sid] = [($perSup[$sid][0] ?? 0) + $sales, ($perSup[$sid][1] ?? 0) + $profit];
+            // (own names: re-using $profit here used to overwrite the total profit above)
+            foreach ($r['sourcedBy'] as $sid => [$supSales, $supProfit]) {
+                $perSup[$sid] = [($perSup[$sid][0] ?? 0) + $supSales, ($perSup[$sid][1] ?? 0) + $supProfit];
             }
         }
         $names = DB::table('suppliers')->whereIn('id', array_keys($perSup))->pluck('name', 'id');

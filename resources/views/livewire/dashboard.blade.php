@@ -117,6 +117,33 @@
                 </div>
             </div>
 
+            {{-- month by month: is it growing? --}}
+            @php
+                $mSeries = $business === 'garage' || ! isset($data['monthly']['profit'][0]['spares'])
+                    ? ['garage' => 'Garage'] : ($business === 'spares' ? ['spares' => 'Spare parts'] : ['garage' => 'Garage', 'spares' => 'Spare parts', 'all' => 'Whole business']);
+                $mColors = ['garage' => '#2a78d6', 'spares' => '#eb6834', 'all' => '#16181b'];
+                $mp = $data['monthly']['profit'];
+                $thisM = end($mp);
+                $mk = array_key_last($mSeries) === 'all' ? 'all' : array_key_first($mSeries);
+                $before = (float) ($data['monthly']['compare'][$mk] ?? 0);    // last month up to the same day
+                $chg = $before != 0 ? round(($thisM[$mk] - $before) / abs($before) * 100) : null;
+            @endphp
+            <div class="card p-5" x-data="{ show: 'profit' }">
+                <div class="mb-1 flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h3 class="card-title" x-text="show === 'profit' ? 'Profit month by month' : 'Sales month by month'">Profit month by month</h3>
+                        <p class="text-xs text-ink-400">Last 12 months · counted when the car came in or the part was sold · this month so far: <b class="text-ink-700">{{ money($thisM[$mk]) }}</b> profit
+                            @if ($chg !== null) <span class="{{ $chg >= 0 ? 'text-emerald-700' : 'text-brand-600' }} font-semibold">{{ $chg >= 0 ? '+' : '' }}{{ $chg }}%</span> vs 1–{{ today()->subMonthNoOverflow()->format('j M') }}@endif</p>
+                    </div>
+                    <div class="flex rounded-lg bg-ink-100 p-0.5 text-xs font-semibold" role="tablist">
+                        <button type="button" role="tab" class="rounded-md px-3 py-1.5" :class="show === 'profit' ? 'bg-white text-ink-900 shadow-sm' : 'text-ink-500'" @click="show = 'profit'">Profit</button>
+                        <button type="button" role="tab" class="rounded-md px-3 py-1.5" :class="show === 'sales' ? 'bg-white text-ink-900 shadow-sm' : 'text-ink-500'" @click="show = 'sales'">Sales</button>
+                    </div>
+                </div>
+                <div class="mt-3" x-show="show === 'profit'"><x-line-chart :data="$data['monthly']['profit']" :series="$mSeries" :colors="$mColors" :height="240" /></div>
+                <div class="mt-3" x-show="show === 'sales'" x-cloak><x-line-chart :data="$data['monthly']['sales']" :series="$mSeries" :colors="$mColors" :height="240" /></div>
+            </div>
+
             @if ($business === 'all')
             {{-- what drives spare-parts sales, garage mix, how people pay --}}
             <div class="grid gap-6 lg:grid-cols-2 xl:grid-cols-3">

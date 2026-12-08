@@ -71,11 +71,6 @@ class InsuranceDocument extends Model
         return $this->hasMany(InsuranceAttachment::class)->latest('id');
     }
 
-    /** Links the insurer can open without logging in: the printed tax invoice / proforma, or the blank satisfaction note. */
-    public function shareUrl(string $what = 'invoice', int $days = 30): string
-    {
-        return \Illuminate\Support\Facades\URL::temporarySignedRoute('share.insurance', now()->addDays($days), ['doc' => $this->id, 'what' => $what]);
-    }
 
     /** Record money received from the insurer on a tax invoice. */
     public function recordPayment(float $amount, string $date, ?string $ref): void

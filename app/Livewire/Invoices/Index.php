@@ -113,14 +113,27 @@ class Index extends Component
             $total = (clone $rows)->where('status', '!=', Invoice::CANCELLED)->sum('grand_total');
         }
 
+        // money received and sales made: today, week to date (from Monday), month to date, year to date
+        $type = in_array($this->kind, ['garage', 'counter'], true) ? $this->kind : null;
+        $received = fn (string $from) => (float) Payment::whereDate('payments.date', '>=', $from)->whereDate('payments.date', '<=', today()->toDateString())
+            ->when($type === 'garage', fn ($q) => $q->where(fn ($q) => $q->whereNotNull('job_card_id')->orWhereHas('invoice', fn ($i) => $i->where('type', 'garage'))))
+            ->when($type === 'counter', fn ($q) => $q->whereHas('invoice', fn ($i) => $i->where('type', 'counter')))
+            ->sum('amount');
+        $sold = fn (string $from) => (float) Invoice::where('status', '!=', Invoice::CANCELLED)
+            ->whereDate('sale_date', '>=', $from)->whereDate('sale_date', '<=', today()->toDateString())
+            ->when($type, fn ($q) => $q->where('type', $type))->sum('grand_total');
+        $periods = [];
+        foreach (['Today' => today(), 'Week to date' => today()->startOfWeek(), 'Month to date' => today()->startOfMonth(), 'Year to date' => today()->startOfYear()] as $label => $start) {
+            $periods[$label] = ['in' => $received($start->toDateString()), 'sold' => $sold($start->toDateString()), 'from' => $start];
+        }
+
         return view('livewire.invoices.index', [
+            'periods'     => $periods,
             'rows'        => $rows->paginate(25),
             'total'       => (float) $total,
             'outstanding' => (float) Invoice::active()->sum('balance'),
-            'todayIn'     => (float) Payment::whereDate('date', today())->sum('amount'),
             'voidInvoice' => $this->showVoid && $this->voidId ? Invoice::find($this->voidId) : null,
             'modes'       => list_options('payment_mode'),
-            'monthIn'     => (float) Payment::whereDate('date', '>=', now()->startOfMonth()->toDateString())->whereDate('date', '<=', today()->toDateString())->sum('amount'),
         ]);
     }
 }

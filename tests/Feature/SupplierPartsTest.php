@@ -83,6 +83,15 @@ class SupplierPartsTest extends TestCase
         $this->assertSame('Jirani Spares', $sum['supply']['bySupplier'][0]['name']);
         $this->assertEquals(200000, $sum['supply']['bySupplier'][0]['sales']);
         $this->get(route('dashboard'))->assertOk()->assertSee('Our stock vs suppliers');
+
+        // a sale from our own shelf too: the headline profit is the total of all of them
+        // (it used to show only the last supplier's profit, e.g. 80,000)
+        $own = Part::create(['sku' => 'OWN-1', 'name' => 'Oil filter', 'category' => 'Filters', 'unit' => 'Pcs', 'purchase_price' => 20000, 'selling_price' => 50000, 'is_active' => true]);
+        $own->forceFill(['stock_qty' => 5])->save();
+        app(\App\Services\SalesManager::class)->createCounterSale([['part_id' => $own->id, 'qty' => 1, 'rate' => 50000]], ['paid' => 50000, 'mode' => 'Cash']);
+        $sum = app(Analytics::class)->summary(today()->toDateString(), today()->toDateString());
+        $this->assertEquals(80000 + 30000, $sum['profit']);
+        $this->assertEquals($sum['profit'], array_sum($sum['profitBy']));
     }
 
     public function test_pos_sells_own_stock_first_then_buys_the_rest(): void

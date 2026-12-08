@@ -65,23 +65,30 @@ class InsuranceClaimFlowTest extends TestCase
 
         // the contact person (changes from time to time) gets the message
         $page->set('contactName', 'Mr. Mushi')->set('contactPhone', '0716121689')->call('saveContact')->assertHasNoErrors()
-            ->assertSee('wa.me/255716121689', false)->assertSee('Dear Mr. Mushi (CRDB Insurance)');
+            ->assertViewHas('waUrl', fn ($u) => str_starts_with($u, 'https://wa.me/255716121689?'))->assertSee('Dear Mr. Mushi (CRDB Insurance)');
         $this->assertSame('0716121689', $pf->fresh()->contact_phone);
         $this->assertSame('0716121689', $inv->fresh()->contact_phone);
         $page->set('contactPhone', '0754711117');
 
-        // send: WhatsApp to the insurer's number, email to its address, with links that open without login
-        $page->assertSee('wa.me/255754711117', false)->assertSee('mailto:claims@crdbins.example', false)
+        // send: the documents go as files (no links), to the insurer's number / email
+        $page->assertViewHas('waUrl', fn ($u) => str_starts_with($u, 'https://wa.me/255754711117?text='))
+            ->assertViewHas('mailUrl', fn ($u) => str_starts_with($u, 'mailto:claims@crdbins.example?'))
             ->assertSee('Tax invoice '.$inv->number)->assertSee('EFD receipt')->assertSee('Signed satisfaction note');
-        $links = $page->instance()->shareLinks();
-        $this->assertCount(3, $links);
-        auth()->logout();
-        foreach ($links as [$label, $url]) {
-            $this->get($url)->assertOk();
+        $items = $page->instance()->shareItems();
+        $this->assertCount(3, $items);
+        $this->assertSame(['page', 'file', 'file'], array_column($items, 1));
+        $this->assertStringEndsWith('.pdf', $items[0][3]);
+        $msg = $page->instance()->shareMessage();
+        $this->assertStringContainsString('Please find attached', $msg);
+        $this->assertStringNotContainsString('http', $msg);                        // never a link
+        foreach ($items as [, , $url]) {
+            $this->get($url)->assertOk();                                          // staff can open each file
         }
-        $this->get(route('share.insurance', ['doc' => $inv->id, 'what' => 'invoice']))->assertForbidden();   // unsigned
-        $this->get(route('share.insurance-file', $efd))->assertForbidden();
-        $this->get(route('insurance.file', $efd))->assertRedirect();                                      // staff route needs login
+        auth()->logout();
+        foreach ($items as [, , $url]) {
+            $this->get($url)->assertRedirect();                                    // nobody else can
+        }
+        $this->get('/s/insurance/'.$inv->id.'/invoice')->assertNotFound();         // no public share pages
 
         // payment from the claim page
         $this->actingAs(User::factory()->role(User::MANAGER)->create());

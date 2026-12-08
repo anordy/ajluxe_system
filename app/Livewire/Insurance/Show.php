@@ -126,25 +126,29 @@ class Show extends Component
 
     // --------------------------------------------------------------- send to the insurer
 
-    /** [[label, url], ...] for what is ticked. Links open without login and expire after 30 days. */
-    public function shareLinks(): array
+    /**
+     * The files to send for what is ticked: [label, kind (page|file), url, file name]. Pages (tax invoice, blank note)
+     * are turned into PDFs in the browser; uploaded files are sent as they are. Nothing is sent as a link.
+     */
+    public function shareItems(): array
     {
         $inv = $this->invoice();
         $doc = $inv ?? $this->root;
-        $files = $this->root->attachments;
+        $plate = trim(preg_replace('/[^A-Za-z0-9 ]+/', '', (string) $doc->vehicle_reg));
         $out = [];
         if ($this->send['invoice'] ?? false) {
-            $out[] = [($inv ? 'Tax invoice ' : 'Proforma invoice ').$doc->number, $doc->shareUrl('invoice')];
+            $out[] = [($inv ? 'Tax invoice ' : 'Proforma invoice ').$doc->number, 'page', route('print.insurance', $doc).'?noprint', $doc->number.' '.$plate.'.pdf'];
         }
         foreach (['signed_note', 'efd', 'approval', 'other'] as $kind) {
             if ($this->send[$kind] ?? false) {
-                foreach ($files->where('kind', $kind) as $f) {
-                    $out[] = [$f->label(), $f->shareUrl()];
+                foreach ($this->root->attachments->where('kind', $kind)->values() as $i => $f) {
+                    $ext = pathinfo($f->original_name, PATHINFO_EXTENSION) ?: 'pdf';
+                    $out[] = [$f->label(), 'file', route('insurance.file', $f), $f->label().($i ? ' '.($i + 1) : '').' '.$plate.'.'.$ext];
                 }
             }
         }
-        if (($this->send['note'] ?? false)) {
-            $out[] = ['Repairs satisfaction note (blank)', $doc->shareUrl('note')];
+        if ($this->send['note'] ?? false) {
+            $out[] = ['Repairs satisfaction note (blank)', 'page', route('print.insurance-note', $doc).'?noprint', 'Satisfaction note '.$plate.'.pdf'];
         }
 
         return $out;
@@ -154,10 +158,10 @@ class Show extends Component
     {
         $doc = $this->invoice() ?? $this->root;
         $lines = ['Dear '.(trim($this->contactName) !== '' ? trim($this->contactName).' ('.$doc->insurer_name.')' : $doc->insurer_name).',', '',
-            'Please find the documents for vehicle '.$doc->vehicle_reg.($doc->vehicle ? ' ('.$doc->vehicle.')' : '')
+            'Please find attached the documents for vehicle '.$doc->vehicle_reg.($doc->vehicle ? ' ('.$doc->vehicle.')' : '')
             .($doc->claim_no ? ', claim no. '.$doc->claim_no : '').($doc->insured_name ? ', insured '.$doc->insured_name : '').':', ''];
-        foreach ($this->shareLinks() as [$label, $url]) {
-            $lines[] = '• '.$label.': '.$url;
+        foreach ($this->shareItems() as [$label]) {
+            $lines[] = '• '.$label;
         }
         if ($this->invoice() && $this->invoice()->balance() > 0) {
             $lines[] = '';
@@ -184,7 +188,7 @@ class Show extends Component
             'inv'      => $inv,
             'files'    => $this->root->attachments,
             'seeCost'  => Doc::canSeeCost(),
-            'links'    => $this->shareLinks(),
+            'items'    => $this->shareItems(),
             'message'  => $msg,
             'waUrl'    => 'https://wa.me/'.(trim($this->contactPhone) !== '' ? Phone::international($this->contactPhone) : '').'?text='.rawurlencode($msg),
             'mailUrl'  => 'mailto:'.(filter_var(trim($this->contactEmail), FILTER_VALIDATE_EMAIL) ?: '').'?subject='.rawurlencode($subject).'&body='.rawurlencode($msg),
