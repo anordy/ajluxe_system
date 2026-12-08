@@ -79,4 +79,33 @@ class CheckOpeningStockTest extends TestCase
             ->expectsOutputToContain('only 1 of 4 left in stock')->assertSuccessful();
         $this->assertEquals(0, (float) $p->fresh()->stock_qty);
     }
+
+    public function test_finds_doubles_whatever_the_opening_is_called(): void
+    {
+        $this->seed();
+        $this->actingAs(User::factory()->role(User::ADMIN)->create());
+        // the same old-system opening twice
+        $a = $this->part('A-1', 'Air filter');
+        StockMovement::record($a, 'opening', in: 6, note: 'Opening stock (old system)');
+        $a2 = StockMovement::record($a, 'opening', in: 6, note: 'Opening stock (old system)');
+        // imported with the other command's wording, then an adjustment "Old System" with the same quantity
+        $b = $this->part('B-1', 'Cabin filter');
+        StockMovement::record($b, 'opening', in: 3, note: 'Opening stock from the old system');
+        $b2 = StockMovement::record($b, 'adjustment', in: 3, note: 'Old System');
+        // CSV import wording, then a normal stock count correction (not about the old system): left alone
+        $c = $this->part('C-1', 'Wiper');
+        StockMovement::record($c, 'opening', in: 2, note: 'Imported opening stock');
+        StockMovement::record($c, 'adjustment', in: 1, note: 'Found one more on shelf');
+
+        $this->artisan('stock:check-opening')->expectsOutputToContain('2 entries to review (2 likely, 0 to check by hand)')->assertSuccessful();
+        $this->artisan('stock:check-opening', ['--notes' => true])
+            ->expectsOutputToContain('Opening stock (old system)')->expectsOutputToContain('Parts with more than one opening stock entry: 1')->assertSuccessful();
+
+        $this->artisan('stock:check-opening', ['--fix' => 'likely', '--force' => true])->assertSuccessful();
+        $this->assertEquals(6, (float) $a->fresh()->stock_qty);
+        $this->assertEquals(3, (float) $b->fresh()->stock_qty);
+        $this->assertEquals(3, (float) $c->fresh()->stock_qty);
+        $this->assertNotNull(StockMovement::where('note', 'like', "Reversed double entry: movement #{$a2->id} %")->first());
+        $this->assertNotNull(StockMovement::where('note', 'like', "Reversed double entry: movement #{$b2->id} %")->first());
+    }
 }

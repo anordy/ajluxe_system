@@ -16,23 +16,29 @@ use Illuminate\Support\Facades\Storage;
  *   php artisan stock:check-opening                 report only (also saved as a CSV to open in Excel)
  *   php artisan stock:check-opening --fix=12,40     reverse movements 12 and 40 (ids from the report)
  *   php artisan stock:check-opening --fix=likely    reverse every entry the report marks LIKELY
+ *   php artisan stock:check-opening --notes         how the opening / adjustment entries are named in this database
  *
  * Nothing is deleted: a fix records an adjustment that takes the extra quantity back out, with a note saying why.
  */
 class CheckOpeningStock extends Command
 {
-    protected $signature = 'stock:check-opening {--fix= : movement ids to reverse (comma separated), or "likely"} {--force : do not ask for confirmation}';
+    protected $signature = 'stock:check-opening {--fix= : movement ids to reverse (comma separated), or "likely"} {--force : do not ask for confirmation} {--notes : list how opening / adjustment entries are named in this database}';
 
     protected $description = 'Find stock added twice for parts that already had opening stock from the old system, and reverse chosen entries';
 
-    private const OLD = 'Opening stock (old system)';
 
     public function handle(): int
     {
+        $this->reversedIds = null;
+        if ($this->option('notes')) {
+            $this->notes();
+
+            return self::SUCCESS;
+        }
         $findings = $this->sameParts()->concat($this->duplicateParts())->values();
 
         if ($findings->isEmpty()) {
-            $this->info('No double entries found: every part with old-system opening stock has no extra opening / old-system stock added later.');
+            $this->info('No double entries found: no part has a second opening stock or old-system stock added later.');
 
             return self::SUCCESS;
         }
@@ -91,42 +97,57 @@ class CheckOpeningStock extends Command
         return self::SUCCESS;
     }
 
-    /** Parts imported with old-system opening stock that later got stock added again as "opening" or an old-system adjustment. */
+    /**
+     * Per part, every "opening-like" stock-in in date order: any Opening stock entry (whatever its wording, including
+     * a second "Opening stock (old system)"), and adjustments that added stock with a reason about the old system /
+     * opening stock. The first one is the real opening stock and is kept; every later one is listed.
+     */
     private function sameParts(): Collection
     {
-        $imported = StockMovement::where('type', 'opening')->where('note', self::OLD)->get()->keyBy('part_id');
-        if ($imported->isEmpty()) {
-            return collect();
-        }
-
-        return StockMovement::with(['part', 'user'])->whereIn('part_id', $imported->keys())
-            ->where('qty_in', '>', 0)
-            ->where(fn ($q) => $q->where(fn ($q) => $q->where('type', 'opening')->where('note', '!=', self::OLD))
+        $like = StockMovement::with(['part', 'user'])->where('qty_in', '>', 0)
+            ->where(fn ($q) => $q->where('type', 'opening')
                 ->orWhere(fn ($q) => $q->where('type', 'adjustment')->where(fn ($q) => $q
                     ->where('note', 'like', '%old%')->orWhere('note', 'like', '%opening%')->orWhere('note', 'like', '%zamani%')
-                    ->orWhere('note', 'like', '%system%')->orWhere('note', 'like', '%awali%'))))
-            ->whereNotIn('id', $this->reversed())
-            ->orderBy('part_id')->orderBy('id')->get()
-            ->map(function (StockMovement $m) use ($imported) {
-                $open = $imported[$m->part_id];
-                $same = abs((float) $m->qty_in - (float) $open->qty_in) < 0.001;
+                    ->orWhere('note', 'like', '%system%')->orWhere('note', 'like', '%awali%')->orWhere('note', 'like', '%import%'))))
+            ->orderBy('date')->orderBy('id')->get()
+            ->reject(fn ($m) => in_array($m->id, $this->reversed(), true))
+            ->groupBy('part_id');
+
+        return $like->filter(fn ($rows) => $rows->count() > 1)->flatMap(function ($rows) {
+            $base = $rows->first();
+            return $rows->slice(1)->map(function (StockMovement $m) use ($base) {
+                $same = abs((float) $m->qty_in - (float) $base->qty_in) < 0.001;
+                $what = $m->type === 'opening' ? 'another opening stock "'.$m->note.'"' : 'stock added, reason "'.$m->note.'"';
 
                 return $this->row($m, $same || $m->type === 'opening' ? 'LIKELY' : 'CHECK',
-                    ($m->type === 'opening' ? 'second opening stock' : 'stock added, reason "'.$m->note.'"')
-                    .' after old-system opening of '.(float) $open->qty_in.($same ? ' (same quantity)' : ''));
+                    $what.' after the first opening of '.(float) $base->qty_in.' ("'.$base->note.'", '.$base->date?->format('d M Y').')'.($same ? ' — same quantity' : ''));
             });
+        })->values();
+    }
+
+    /** What the opening / old-system stock entries are called in this database, with how many of each. */
+    private function notes(): void
+    {
+        $rows = StockMovement::where('qty_in', '>', 0)->whereIn('type', ['opening', 'adjustment'])
+            ->selectRaw('type, note, count(*) as n, count(distinct part_id) as parts, sum(qty_in) as qty')
+            ->groupBy('type', 'note')->orderBy('type')->orderByDesc('n')->get();
+        $this->table(['Type', 'Note / reason', 'Entries', 'Parts', 'Qty in'],
+            $rows->map(fn ($r) => [$r->type, $r->note ?: '(none)', $r->n, $r->parts, (float) $r->qty])->all());
+        $twice = StockMovement::where('type', 'opening')->select('part_id')->groupBy('part_id')->havingRaw('count(*) > 1')->get()->count();
+        $this->line("Parts with more than one opening stock entry: {$twice}");
     }
 
     /** A part created in this system with opening stock, when an imported part with the same name or OEM no. already existed. */
     private function duplicateParts(): Collection
     {
-        $importedIds = StockMovement::where('type', 'opening')->where('note', self::OLD)->pluck('part_id')->all();
+        $importedIds = StockMovement::where('type', 'opening')->where(fn ($q) => $q->where('note', 'like', '%old%')->orWhere('note', 'like', '%import%'))
+            ->pluck('part_id')->unique()->all();
         $imported = Part::whereIn('id', $importedIds)->get(['id', 'sku', 'name', 'oem_no']);
         $key = fn ($s) => preg_replace('/[^a-z0-9]+/', '', mb_strtolower((string) $s));
         $byName = $imported->groupBy(fn ($p) => $key($p->name));
         $byOem = $imported->filter(fn ($p) => $key($p->oem_no) !== '')->groupBy(fn ($p) => $key($p->oem_no));
 
-        return StockMovement::with(['part', 'user'])->where('type', 'opening')->where('note', '!=', self::OLD)->where('qty_in', '>', 0)
+        return StockMovement::with(['part', 'user'])->where('type', 'opening')->where('qty_in', '>', 0)
             ->whereNotIn('part_id', $importedIds)
             ->whereNotIn('id', $this->reversed())
             ->get()
@@ -140,9 +161,11 @@ class CheckOpeningStock extends Command
     }
 
     /** Movements already reversed by this command (so they don't show again). */
+    private ?array $reversedIds = null;
+
     private function reversed(): array
     {
-        return StockMovement::where('note', 'like', 'Reversed double entry: movement #%')->pluck('note')
+        return $this->reversedIds ??= StockMovement::where('note', 'like', 'Reversed double entry: movement #%')->pluck('note')
             ->map(fn ($n) => preg_match('/movement #(\d+)/', $n, $x) ? (int) $x[1] : null)->filter()->values()->all();
     }
 
